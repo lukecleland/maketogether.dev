@@ -512,12 +512,9 @@ New participants automatically request the current room snapshot from the active
 
 ### Link previews
 
-Slack and other link crawlers receive Open Graph and large-image card metadata
-in the initial HTML, including a public 1200 × 630 PNG. Run
-`npm run social:generate` to regenerate `public/social-preview-v1.png` from the
-existing brand mark and Outfit font. When replacing the artwork, use a new image
-filename in both the generator and metadata so cached images can refresh. Room
-invitation URLs retain their `?room=` parameter.
+Room links include Open Graph and summary card metadata in the initial HTML.
+The 512 × 512 brand icon fits Slack’s square thumbnail. Run `npm run icons:generate`
+to regenerate it from the brand mark. Room invitations retain their `?room=` parameter.
 
 ### iPhone controls
 
