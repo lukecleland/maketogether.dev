@@ -25,7 +25,7 @@ test('mobile controls remain within the visible viewport in portrait, landscape 
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
       const bounds = { ...viewport, left: 0, top: 0 };
-      for (const selector of ['.session-header', '.session-header button:visible', '.brand-wordmark', '[data-dock]', '.canvas-system-controls']) await within(selector, bounds);
+      for (const selector of ['.session-header', '.session-header button:visible', '.brand-wordmark', '[data-dock]', '.subtitle-controls', '.canvas-system-controls']) await within(selector, bounds);
       await expect(page.locator('.whiteboard-tools')).toHaveCount(0);
       await page.getByRole('button', { name: 'Open menu', exact: true }).click();
       await within('.widget-menu', bounds);
@@ -50,7 +50,7 @@ test('mobile controls remain within the visible viewport in portrait, landscape 
       window.visualViewport.dispatchEvent(new Event('resize'));
       window.visualViewport.dispatchEvent(new Event('scroll'));
     }, bounds);
-    for (const selector of ['.session-header', '[data-dock]', '.canvas-system-controls']) await within(selector, bounds);
+    for (const selector of ['.session-header', '[data-dock]', '.subtitle-controls', '.canvas-system-controls']) await within(selector, bounds);
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();
     await within('.widget-menu', bounds);
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();

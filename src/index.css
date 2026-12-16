@@ -574,7 +574,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   }
   .mobile-menu-tools .whiteboard-properties .grid-cols-8 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .session-header .whiteboard-properties button { width: auto; min-height: 28px; height: auto; padding: 3px; }
-  [data-dock] { right: calc(var(--visible-right, 0px) + 72px + env(safe-area-inset-right)); max-height: 28px; }
+  /* Reserve the end of the dock for caption and canvas controls. */
+  :root { --caption-right: calc(var(--visible-right, 0px) + max(8px, env(safe-area-inset-right)) + 64px); }
+  [data-dock] { right: calc(var(--caption-right) + 68px); max-height: 28px; }
   [data-dock] > div { min-height: 26px; padding: 1px 3px; border-radius: 6px; }
   [data-dock-entry] > span { max-width: 80px; }
   .canvas-system-controls { padding: 1px; border-radius: 7px; }
@@ -610,4 +612,15 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   .subtitle-controls { right: calc(var(--visible-right, 0px) + 12px); bottom: calc(var(--visible-bottom, 0px) + 48px + env(safe-area-inset-bottom)); }
   .subtitle-settings { width: min(300px, calc(var(--visible-width, 100vw) - 24px)); max-height: max(60px, calc(var(--visible-height, 100dvh) - 150px)); }
   .live-subtitles { left: calc(var(--visible-left, 0px) + var(--visible-width, 100vw) / 2); width: calc(var(--visible-width, 100vw) - 32px); bottom: calc(var(--visible-bottom, 0px) + 96px + env(safe-area-inset-bottom)); max-height: calc(var(--visible-height, 100dvh) * .4); }
+}
+
+@media (max-width: 639px), (any-pointer: coarse) and (max-width: 1023px) {
+  .subtitle-controls { right: var(--caption-right); bottom: calc(var(--visible-bottom, 0px) + 4px + env(safe-area-inset-bottom)); }
+  .subtitle-buttons button { width: 30px; min-height: 30px; padding: 0; font-size: 12px; }
+  .subtitle-controls .subtitle-status { top: auto; bottom: 100%; }
+  .subtitle-settings {
+    position: fixed; right: calc(var(--visible-right, 0px) + 12px);
+    bottom: calc(var(--visible-bottom, 0px) + 56px + env(safe-area-inset-bottom));
+    width: min(300px, calc(var(--visible-width, 100vw) - 24px));
+  }
 }
