@@ -36,7 +36,9 @@ test('minimum DAW zoom fits a five-minute track and mobile expand matches dock s
     const timeline = daw.locator('[data-daw-timeline]');
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
-      if (await expand.isVisible()) {
+      if (viewport.width > viewport.height) {
+        // Rotation exits full screen asynchronously.
+        await expect(expand).toBeVisible();
         await page.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
         await expand.click();
       }
