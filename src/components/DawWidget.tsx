@@ -149,7 +149,7 @@ export function DawWidget({
   const [, refreshHistory] = useState(0);
   useEffect(() => { editorGestureRef.current = undefined; }, [selectedRegionId]);
   const [countInEndsAt, setCountInEndsAt] = useState<number | null>(null);
-  const countInCancelRef = useRef<(() => void) | null>(null);
+  const recordSetupCancelRef = useRef<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState(false);
@@ -273,7 +273,7 @@ export function DawWidget({
     sourcesRef.current = [];
   };
   const stop = (reset = false, share = true) => {
-    countInCancelRef.current?.();
+    recordSetupCancelRef.current?.();
     setCountInEndsAt(null);
     const position = reset ? 0 : currentPosition();
     if (share) {
@@ -294,7 +294,7 @@ export function DawWidget({
     const remoteVoices = remoteVoicesRef.current;
     return () => {
       aliveRef.current = false;
-      countInCancelRef.current?.();
+      recordSetupCancelRef.current?.();
       transportRef.current.active = false;
       sourcesRef.current.forEach((source) => {
         try {
@@ -670,6 +670,7 @@ export function DawWidget({
     if (share) {
       stopSources();
       transportRef.current.active = false;
+      setCountInEndsAt(null);
       remoteActivityRef.current = sync.publish("playing", position);
       remoteClockRef.current = { id: remoteActivityRef.current.id, position, at: performance.now() };
       setPlayhead(position);
@@ -909,6 +910,14 @@ export function DawWidget({
     else stop();
   };
 
+  // A browser can leave resume() pending indefinitely. Stop must still unlock
+  // the controls and let the caller release any granted microphone stream.
+  const waitForRecordAudio = async (ready: Promise<void>) => {
+    const cancelled = new Promise<void>(resolve => { recordSetupCancelRef.current = resolve; });
+    try { await Promise.race([ready, cancelled]); }
+    finally { recordSetupCancelRef.current = null; }
+  };
+
   const waitForCountIn = async (ctx: AudioContext, start: number, request: number) => {
     if (!aliveRef.current || request !== transportRequestRef.current) return false;
     if (!countIn) return true;
@@ -916,11 +925,18 @@ export function DawWidget({
     setCountInEndsAt(endsAt);
     sync.publish("count-in", start, undefined, endsAt);
     await new Promise<void>(resolve => {
-      const timer = setTimeout(() => { countInCancelRef.current = null; resolve(); }, endsAt - Date.now());
-      countInCancelRef.current = () => { clearTimeout(timer); countInCancelRef.current = null; resolve(); };
+      const timer = setTimeout(() => { recordSetupCancelRef.current = null; resolve(); }, endsAt - Date.now());
+      recordSetupCancelRef.current = () => { clearTimeout(timer); recordSetupCancelRef.current = null; resolve(); };
     });
-    if (request === transportRequestRef.current) setCountInEndsAt(null);
-    return aliveRef.current && request === transportRequestRef.current && ctx.state === 'running';
+    if (!aliveRef.current || request !== transportRequestRef.current) return false;
+    setCountInEndsAt(null);
+    if (ctx.state !== 'running') {
+      sync.publish("stopped", start);
+      setAudioBlocked(true);
+      setError("Count-in interrupted. Enable audio and try recording again.");
+      return false;
+    }
+    return true;
   };
 
   const startRecording = async () => {
@@ -942,7 +958,8 @@ export function DawWidget({
         setBusy(true);
         try {
           const ctx = context();
-          await resumeDawAudio(ctx, true);
+          await waitForRecordAudio(resumeDawAudio(ctx, true));
+          if (!aliveRef.current || request !== transportRequestRef.current) return;
           if (dawAudioNeedsGesture(ctx)) throw new Error("Audio blocked");
           if (!await waitForCountIn(ctx, start, request)) return;
         } catch { setError("Tap Enable audio, then try recording again."); return; }
@@ -994,7 +1011,7 @@ export function DawWidget({
         return;
       }
       micRef.current = stream;
-      await audioReady;
+      await waitForRecordAudio(audioReady);
       if (!aliveRef.current || request !== transportRequestRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -1074,7 +1091,12 @@ export function DawWidget({
         if (request === transportRequestRef.current) setLiveTake(null);
         return;
       }
-      recorder.start(1000);
+      try {
+        recorder.start(1000);
+      } catch (error) {
+        if (countIn) sync.publish("stopped", start);
+        throw error;
+      }
       recordingStartedRef.current = performance.now();
       setRecordingSeconds(0);
       setRecording(true);

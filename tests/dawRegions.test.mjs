@@ -179,3 +179,16 @@ test('split phases and speed determine loop section boundaries; only visible rep
   assert.deepEqual(plain(dawLoopSections(region({ loopDuration: 8 }), 10, 100, 50)), []);
   assert.equal(dawLoopSections(region({ trimStart: 0, trimEnd: 0.001, loopDuration: 1000 }), 10, 0, 100), null);
 });
+
+test('trimming split loops preserves the audible source phase and partial last cycle', () => {
+  for (const reverse of [false, true]) {
+    const loop = region({ reverse, speed: 2, loopDuration: 5 });
+    const [left, right] = daw.splitDawRegion(loop, 3.5, 'right');
+    for (const part of [left, right]) {
+      const trimmed = daw.trimDawRegion(part, 'right', -0.1);
+      const audible = daw.unloopDawRegion(part);
+      assert.equal(reverse ? trimmed.trimEnd : trimmed.trimStart, reverse ? audible.trimEnd : audible.trimStart);
+      assert.ok(Math.abs(daw.regionDuration(trimmed) - (daw.regionDuration(audible) - 0.1)) < 1e-8);
+    }
+  }
+});
