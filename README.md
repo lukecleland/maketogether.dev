@@ -152,6 +152,19 @@ continues to work while anyone remains connected.
 STUN servers help browsers discover direct routes. A configured TURN server
 relays encrypted WebRTC traffic only when a direct route cannot be established.
 
+### Locking a live room
+
+The current owner can use the top-left padlock to generate a UUID key.
+Copy it and share it separately from the room link. Existing participants stay
+connected. New and returning guests must enter the key before they receive
+room data or media. Unlocking admits waiting guests, subject to the room limit.
+
+The owner checks a fresh challenge over the WebRTC data channel. Admitted
+participants hold a derived credential in memory for owner handoff. Treat
+them as trusted. A successor can issue a replacement key without opening the room.
+The lock ends when everyone leaves. It does not reserve an offline room code,
+encrypt local saves or revoke previously shared copies.
+
 ## Shared state
 
 The WebRTC data channel carries typed messages for:

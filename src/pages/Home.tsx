@@ -132,7 +132,7 @@ export function Home({ onStart }: HomeProps) {
           <details>
             <summary className="cursor-pointer text-brand-300">Other services and room access</summary>
             <p className="mt-2">
-              Anyone with the room link or code can join and receive shared content.
+              Anyone with the room link or code can join an unlocked room. Locked rooms also require a key.
               PeerJS Cloud handles room codes and connection details.
             </p>
             <p className="mt-2">

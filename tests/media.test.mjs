@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -35,15 +36,17 @@ function participant(id, media, host = false) {
     destroy() {} reconnect() {}
   }
   const react = { useState: value => [value, next => state.push(next)], useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn) };
+  const lock = load('src/utils/roomLock.ts', { crypto: webcrypto, TextEncoder });
   const { usePeer } = load('src/hooks/usePeer.ts', {
     crypto: { randomUUID: () => 'nonce' }, document: { hidden: false },
     setTimeout: (fn, ms) => { timers.set(++sequence, { fn, at: now + ms }); return sequence; },
     clearTimeout: key => timers.delete(key), setInterval: () => ++sequence, clearInterval() {},
-  }, { react, peerjs: MockPeer, '../utils/sharedMessageOrder': load('src/utils/sharedMessageOrder.ts'), '../utils/participantPanels': load('src/utils/participantPanels.ts') });
+  }, { react, peerjs: MockPeer, '../utils/roomLock': lock, '../utils/sharedMessageOrder': load('src/utils/sharedMessageOrder.ts'), '../utils/participantPanels': load('src/utils/participantPanels.ts') });
   const result = usePeer({ roomCode: 'MAKER', isHost: host, localStream: { getTracks: () => media ? [{ kind: 'audio', readyState: 'live' }] : [] } });
   const cleanup = effects[0](); peer.emit('open');
   if (host) { peer.data = new Connection('1-guest', { canSendMedia: true }); peer.emit('connection', peer.data); }
   peer.data.open = true; peer.data.emit('open');
+  if (!host) peer.data.emit('data', { __watchTogether: 'roster', peers: ['maker', id] });
   const advance = ms => {
     const end = now + ms;
     while (true) {
@@ -216,4 +219,46 @@ test('participants remain visible when media is unavailable or a call fails', ()
   assert.equal(visible()[0].peerId, '1-guest');
   assert.equal(visible()[0].stream, null);
   client.cleanup();
+});
+
+test('pending visitors cannot receive room state, submit edits or start media', async () => {
+  const host = participant('maker', true, true);
+  const mesh = host.state.find(value => value && typeof value.send === 'function');
+  await host.result.access.change(webcrypto.randomUUID());
+  const visitor = new host.peer.data.constructor('visitor');
+  host.peer.emit('connection', visitor);
+  visitor.open = true;
+  visitor.emit('open');
+  const edits = [];
+  mesh.on('data', value => edits.push(value));
+  visitor.emit('data', { type: 'edit', __meshMessageId: '1', __meshSourcePeerId: 'visitor' });
+  visitor.emit('data', { __watchTogether: 'media-capabilities', canSendMedia: true });
+  mesh.send({ type: 'room-state-snapshot' });
+  const call = new host.peer.data.constructor('visitor');
+  host.peer.emit('call', call);
+  host.advance(150);
+  assert.equal(call.closed, true);
+  assert.equal(host.peer.calls.some(candidate => candidate.peer === 'visitor'), false);
+  assert.deepEqual(edits, []);
+  assert.deepEqual(visitor.sent.map(frame => frame.__watchTogether), ['challenge']);
+  await host.result.access.change(null);
+  assert.equal(mesh.has('visitor'), true);
+  host.cleanup();
+});
+
+test('only the owner roster can authorize guest-to-guest connections', () => {
+  const guest = participant('1-guest', true);
+  const mesh = guest.state.find(value => value && typeof value.send === 'function');
+  const visitor = new guest.peer.data.constructor('visitor');
+  guest.peer.emit('connection', visitor);
+  visitor.open = true;
+  visitor.emit('open');
+  const roster = { __watchTogether: 'roster', peers: ['maker', '1-guest', 'visitor'] };
+  visitor.emit('data', roster);
+  assert.equal(mesh.has('visitor'), false);
+  guest.peer.data.emit('data', roster);
+  assert.equal(mesh.has('visitor'), true);
+  guest.peer.data.emit('data', { ...roster, peers: ['maker', '1-guest'] });
+  assert.equal(mesh.has('visitor'), false);
+  guest.cleanup();
 });

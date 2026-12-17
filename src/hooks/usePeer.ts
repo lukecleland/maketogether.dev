@@ -1,3 +1,4 @@
+import { roomCredential, roomProof } from '../utils/roomLock';
 import { SharedMessageOrder } from '../utils/sharedMessageOrder';
 import { useState, useEffect, useRef, useCallback } from "react";
 import Peer, { type DataConnection, type MediaConnection } from "peerjs";
@@ -126,7 +127,17 @@ interface UsePeerOptions {
   localStream: MediaStream | null;
 }
 
+export interface RoomAccess {
+  owner: boolean;
+  locked: boolean;
+  key: string | null;
+  prompt: string | null;
+  change: (key: string | null) => Promise<void>;
+  submit: (key: string) => Promise<void>;
+}
+
 interface UsePeerResult {
+  access: RoomAccess;
   remoteStreams: RemotePeerStream[];
   dataConnection: RoomDataConnection | null;
   participantCount: number;
@@ -143,7 +154,9 @@ type RoomRole = "owner" | "joiner";
 type MeshControl =
   | { __watchTogether: "media-capabilities"; canSendMedia: boolean }
   | { __watchTogether: "media-retry" }
-  | { __watchTogether: "roster"; peers: string[] }
+  | { __watchTogether: "roster"; peers: string[]; credential?: string }
+  | { __watchTogether: "challenge"; nonce: string; retry: boolean }
+  | { __watchTogether: "proof"; proof: string }
   | { __watchTogether: "room-full" }
   | { __watchTogether: "ping"; nonce: string }
   | { __watchTogether: "pong"; nonce: string };
@@ -235,6 +248,13 @@ export function usePeer({
   isHost,
   localStream,
 }: UsePeerOptions): UsePeerResult {
+  const credential = useRef("");
+  const [locked, setLocked] = useState(false);
+  const [owner, setOwner] = useState(false);
+  const [key, setKey] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const submit = useRef<RoomAccess["submit"]>(async () => {});
+  const change = useRef<RoomAccess["change"]>(async () => {});
   const [connectionRevision, setConnectionRevision] = useState(0);
   const [remoteStreams, setRemoteStreams] = useState<RemotePeerStream[]>([]);
   const [dataConnection, setDataConnection] = useState<RoomDataConnection | null>(null);
@@ -270,10 +290,29 @@ export function usePeer({
     let active = true;
     let role: RoomRole = isHost ? "owner" : "joiner";
     let roomFull = false;
+    // A visitor waiting for a key must never take part in owner election.
+    let awaitingKey = false;
     let transitionTimer: ReturnType<typeof setTimeout> | null = null;
     let signalingTimer: ReturnType<typeof setTimeout> | null = null;
     const roomId = roomCode.toLowerCase();
     const mesh = meshRef.current;
+    const pending = new Map<string, () => void>();
+    let roster = new Set<string>();
+    const remember = (value: string) => {
+      credential.current = value;
+      setLocked(Boolean(value));
+      if (!value) setKey(null);
+    };
+    change.current = async value => {
+      const peer = peerRef.current;
+      if (!peer || role !== "owner" || !peer.open) throw new Error("Room unavailable");
+      const next = value ? await roomCredential(roomId, value) : "";
+      if (!active || peer !== peerRef.current) throw new Error("Owner changed");
+      remember(next);
+      setKey(value);
+      broadcastRoster(peer);
+      for (const check of [...pending.values()]) check();
+    };
     const dataConnections = new Map<string, DataConnection>();
     const calls = new Map<string, MediaConnection>();
     callsRef.current = calls;
@@ -326,7 +365,13 @@ export function usePeer({
       capabilities.clear();
       attempts.clear();
       setMediaStatus(null);
+      pending.clear();
+      roster.clear();
+      setOwner(false);
+      if (!awaitingKey) setPrompt(null);
+      const previous = [...dataConnections.values()];
       dataConnections.clear();
+      for (const connection of previous) if (!mesh.has(connection.peer)) connection.close();
       mesh.closeAll();
       for (const call of calls.values()) call.close();
       calls.clear();
@@ -342,8 +387,8 @@ export function usePeer({
       if (role !== "owner" || !peer.open) return;
       const peers = [peer.id, ...mesh.peers()].slice(0, MAX_PARTICIPANTS);
       for (const connection of dataConnections.values()) {
-        if (connection.open) {
-          connection.send({ __watchTogether: "roster", peers } satisfies MeshControl);
+        if (mesh.has(connection.peer)) {
+          connection.send({ __watchTogether: "roster", peers, credential: credential.current } satisfies MeshControl);
         }
       }
     };
@@ -441,6 +486,11 @@ export function usePeer({
 
     const handleRoster = (peer: Peer, peers: string[]) => {
       const members = peers.slice(0, MAX_PARTICIPANTS);
+      roster = new Set(members);
+      for (const id of mesh.peers()) {
+        if (!roster.has(id)) dataConnections.get(id)?.close();
+      }
+      for (const check of [...pending.values()]) check();
       for (const targetId of members) {
         if (targetId === peer.id || targetId === roomId) continue;
         // Exactly one side initiates each non-owner mesh edge.
@@ -478,10 +528,31 @@ export function usePeer({
         20_000,
       );
 
+      let nonce = "";
+      const current = () => active && dataConnections.get(connection.peer) === connection;
+      const check = () => {
+        if (!current() || !connection.open || mesh.has(connection.peer)) return;
+        if (role === "owner") {
+          if (!credential.current) return admit();
+          nonce = crypto.randomUUID();
+          connection.send({ __watchTogether: "challenge", nonce, retry: false } satisfies MeshControl);
+        } else if (roster.has(connection.peer)) admit();
+      };
       connection.on("open", () => {
         if (!active || dataConnections.get(connection.peer) !== connection) return;
         if (negotiationTimer) clearTimeout(negotiationTimer);
+        pending.set(connection.peer, check);
+        negotiationTimer = setTimeout(() => {
+          if (current() && !mesh.has(connection.peer)) connection.close();
+        }, 180_000);
+        check();
+      });
+
+      function admit() {
+        if (!current() || !connection.open || mesh.has(connection.peer)) return;
+        if (negotiationTimer) clearTimeout(negotiationTimer);
         negotiationTimer = null;
+        pending.delete(connection.peer);
 
         if (
           role === "owner" &&
@@ -529,10 +600,55 @@ export function usePeer({
         connection.send({ __watchTogether: "media-capabilities", canSendMedia: hasMedia() } satisfies MeshControl);
         scheduleCall(peer, connection.peer);
         publishMediaStatus();
-      });
+      }
 
-      connection.on("data", raw => {
+      connection.on("data", async raw => {
         if (!active || dataConnections.get(connection.peer) !== connection) return;
+        // Only the owner can admit a participant. No snapshots, relays,
+        // capabilities or calls are available on an unapproved edge.
+        if (isMeshControl(raw) && role === "joiner" && connection.peer === roomId) {
+          if (raw.__watchTogether === "challenge" && !mesh.has(roomId)) {
+            awaitingKey = true;
+            nonce = raw.nonce;
+            setPrompt(raw.retry ? "Incorrect room key. Try again." : "");
+            submit.current = async value => {
+              const challenge = nonce;
+              const proof = await roomProof(await roomCredential(roomId, value), challenge, peer.id);
+              if (current() && nonce === challenge && !mesh.has(roomId))
+                connection.send({ __watchTogether: "proof", proof } satisfies MeshControl);
+            };
+            return;
+          }
+          if (raw.__watchTogether === "roster" && Array.isArray(raw.peers) && raw.peers[0] === roomId && raw.peers.includes(peer.id)) {
+            awaitingKey = false;
+            setKey(null);
+            remember(raw.credential ?? "");
+            setPrompt(null);
+            handleRoster(peer, raw.peers);
+            return;
+          }
+          if (raw.__watchTogether === "room-full") {
+            roomFull = true;
+            setPrompt(null);
+            setError("This room is full (maximum 4 people).");
+            setStatus("error");
+            return;
+          }
+        }
+        if (!mesh.has(connection.peer)) {
+          if (role === "owner" && nonce && isMeshControl(raw) && raw.__watchTogether === "proof") {
+            const challenge = nonce;
+            const expected = await roomProof(credential.current, challenge, connection.peer);
+            if (!current() || challenge !== nonce || mesh.has(connection.peer)) return;
+            nonce = "";
+            if (raw.proof === expected) admit();
+            else {
+              nonce = crypto.randomUUID();
+              connection.send({ __watchTogether: "challenge", nonce, retry: true } satisfies MeshControl);
+            }
+          }
+          return;
+        }
         lastSeenAt = Date.now();
         if (isMeshMessage(raw)) {
           if (!mesh.accept(raw.__meshMessageId)) return;
@@ -560,12 +676,6 @@ export function usePeer({
             scheduleCall(peer, connection.peer);
             publishMediaStatus();
           }
-          if (raw.__watchTogether === "roster") handleRoster(peer, raw.peers);
-          if (raw.__watchTogether === "room-full") {
-            roomFull = true;
-            setError("This room is full (maximum 4 people).");
-            setStatus("error");
-          }
           if (raw.__watchTogether === "ping") connection.send({ __watchTogether: "pong", nonce: raw.nonce } satisfies MeshControl);
           if (raw.__watchTogether === "pong") heartbeatConfirmed = true;
           return;
@@ -579,6 +689,7 @@ export function usePeer({
         if (heartbeat) clearInterval(heartbeat);
         heartbeat = null;
         if (!active || dataConnections.get(connection.peer) !== connection) return;
+        pending.delete(connection.peer);
         dataConnections.delete(connection.peer);
         mesh.remove(connection.peer, connection);
         const call = calls.get(connection.peer);
@@ -619,12 +730,7 @@ export function usePeer({
 
       peer.on("connection", connection => setupDataConnection(peer, connection));
       peer.on("call", call => {
-        // The owner rejects unsolicited fifth-member media calls.
-        if (
-          role === "owner" &&
-          !dataConnections.has(call.peer) &&
-          mesh.peers().length >= MAX_PARTICIPANTS - 1
-        ) {
+        if (!active || peerRef.current !== peer || !mesh.has(call.peer)) {
           call.close();
           return;
         }
@@ -635,6 +741,7 @@ export function usePeer({
       peer.on("open", () => {
         if (!active || peerRef.current !== peer) return;
         setError(null);
+        setOwner(role === "owner");
         mesh.configure(peer.id, roomId);
         if (mesh.open) {
           publishConnectionState();
@@ -664,10 +771,7 @@ export function usePeer({
           return;
         }
         if (peerError.type === "peer-unavailable" && role === "joiner") {
-          if (!transitionTimer) {
-            setError("Restoring the session…");
-            transitionTimer = setTimeout(() => createPeer("owner"), 500);
-          }
+          if (!mesh.has(roomId)) recoverRoom();
           return;
         }
         setError(`Connection error: ${peerError.message}`);
@@ -679,7 +783,7 @@ export function usePeer({
       if (!active || role === "owner" || transitionTimer) return;
       setStatus("connecting");
       setError("Restoring the session…");
-      transitionTimer = setTimeout(() => createPeer("owner"), 500);
+      transitionTimer = setTimeout(() => createPeer(awaitingKey ? "joiner" : "owner"), awaitingKey ? 2000 : 500);
     }
 
     retryMediaRef.current = () => {
@@ -724,5 +828,6 @@ export function usePeer({
     };
   }, [localStream, roomCode, isHost]);
 
-  return { remoteStreams, dataConnection, participantCount, connectionRevision, status, error, mediaStatus, retryMedia, replaceVideoTrack };
+  const access: RoomAccess = { owner, locked, key, prompt, change: value => change.current(value), submit: value => submit.current(value) };
+  return { access, remoteStreams, dataConnection, participantCount, connectionRevision, status, error, mediaStatus, retryMedia, replaceVideoTrack };
 }
