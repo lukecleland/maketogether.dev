@@ -72,7 +72,7 @@ export function Home({ onStart }: HomeProps) {
             </span>
           </h1>
           <p className="text-zinc-400 mt-2 text-sm">
-            Video chat, share a canvas and create together. No login required.
+            Encrypted P2P video chat, a shared canvas and music collaboration. No login required.
           </p>
         </div>
 
@@ -120,9 +120,28 @@ export function Home({ onStart }: HomeProps) {
           </div>
         </div>
 
-        <p className="text-zinc-700 text-xs text-center mt-8">
-          Sessions are peer-to-peer. No data leaves your browser.
-        </p>
+        <footer className="mt-8 space-y-2 text-center text-xs leading-relaxed text-zinc-400">
+          <p>
+            WebRTC encrypts video chat, shared content and recordings in transit
+            between participants. Make Together doesn’t encrypt copies saved in your browser.
+          </p>
+          <p>
+            PeerJS Cloud helps participants connect. We use Cloudflare Web Analytics
+            to measure site traffic.
+          </p>
+          <details>
+            <summary className="cursor-pointer text-brand-300">Other services and room access</summary>
+            <p className="mt-2">
+              Anyone with the room link or code can join and receive shared content.
+              PeerJS Cloud handles room codes and connection details.
+            </p>
+            <p className="mt-2">
+              YouTube and Wikipedia receive requests when you use them.
+              A shared browser runs on a remote server that receives your input.
+              If you enable captions, your browser may send audio to a speech recognition service.
+            </p>
+          </details>
+        </footer>
       </div>
     </div>
   );
