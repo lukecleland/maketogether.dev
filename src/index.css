@@ -325,6 +325,7 @@ button:disabled {
 
 /* The visible viewport changes as Safari's address bar and keyboard move. */
 #root { height: 100dvh; padding-bottom: 0; }
+.joining-room .home-screen { display: none; }
 .home-screen {
   padding-top: max(1.5rem, env(safe-area-inset-top));
   padding-bottom: max(1.5rem, env(safe-area-inset-bottom));

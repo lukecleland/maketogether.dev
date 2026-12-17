@@ -25,11 +25,11 @@
       content="black-translucent"
     />
 
-    <meta name="description" content="Video chat, draw on a shared canvas and make music together over encrypted peer-to-peer (P2P) connections. No account needed." />
+    <meta name="description" content="Video chat with up to four people, draw on a shared whiteboard and record music together over encrypted P2P connections. No account needed." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Make Together" />
-    <meta property="og:title" content="Make Together" />
-    <meta property="og:description" content="Video chat, draw on a shared canvas and make music together over encrypted peer-to-peer (P2P) connections. No account needed." />
+    <meta property="og:title" content="Make Together | Video Chat, Whiteboard &amp; Music Studio" />
+    <meta property="og:description" content="Video chat with up to four people, draw on a shared whiteboard and record music together over encrypted P2P connections. No account needed." />
     <!-- Keep metadata in the initial HTML so link crawlers need no JavaScript.
          Do not canonicalize room links to the homepage: invitations must retain ?room=. -->
     <meta property="og:image" content="https://maketogether.dev/icon-512.png?v=tiles-2" />
@@ -41,11 +41,52 @@
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content="https://maketogether.dev/icon-512.png?v=tiles-2" />
     <meta name="twitter:image:alt" content="Make Together’s purple tile logo" />
-    <meta name="twitter:title" content="Make Together" />
-    <meta name="twitter:description" content="Video chat, draw on a shared canvas and make music together over encrypted peer-to-peer (P2P) connections. No account needed." />
-    <title>Make Together</title>
+    <meta name="twitter:title" content="Make Together | Video Chat, Whiteboard &amp; Music Studio" />
+    <meta name="twitter:description" content="Video chat with up to four people, draw on a shared whiteboard and record music together over encrypted P2P connections. No account needed." />
+    <title>Make Together | Video Chat, Online Whiteboard &amp; Music Studio</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://maketogether.dev/#website",
+            "url": "https://maketogether.dev/",
+            "name": "Make Together",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Make Together",
+            "url": "https://maketogether.dev/",
+            "isPartOf": { "@id": "https://maketogether.dev/#website" },
+            "description": "Video chat, draw on a shared whiteboard and record music together in a browser room for up to four people.",
+            "applicationCategory": "CommunicationApplication",
+            "operatingSystem": "Web browser",
+            "image": "https://maketogether.dev/icon-512.png",
+            "featureList": ["Encrypted P2P video chat", "Shared whiteboard", "Multitrack audio and MIDI recording", "Room locks"]
+          }
+        ]
+      }
+    </script>
+    <script>
+      // Invitation links keep their original URL for sharing.
+      if (new URLSearchParams(location.search).get('room')?.trim()) {
+        document.documentElement.classList.add('joining-room');
+        const robots = document.createElement('meta');
+        robots.name = 'robots';
+        robots.content = 'noindex, nofollow';
+        document.head.append(robots);
+      } else {
+        const canonical = document.createElement('link');
+        canonical.rel = 'canonical';
+        canonical.href = 'https://maketogether.dev/';
+        document.head.append(canonical);
+      }
+    </script>
   </head>
   <body>
+    <noscript>Enable JavaScript to start or join a session. <a href="/guide/">Read the guide</a>.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- Cloudflare Web Analytics -->

@@ -9,7 +9,7 @@ interface HomeProps {
 }
 
 export function Home({ onStart }: HomeProps) {
-  const [visibleHeight, setVisibleHeight] = useState(() => window.visualViewport?.height ?? window.innerHeight);
+  const [visibleHeight, setVisibleHeight] = useState(() => typeof window === "undefined" ? undefined : window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const viewport = window.visualViewport;
     const resize = () => {
@@ -35,7 +35,7 @@ export function Home({ onStart }: HomeProps) {
     })), brandWordDuration(word));
     return () => clearTimeout(timer);
   }, [rotation, word]);
-  const prefilled = getCodeFromURL() ?? "";
+  const prefilled = typeof window === "undefined" ? "" : getCodeFromURL() ?? "";
   const [joinCode, setJoinCode] = useState(prefilled);
   const [joinError, setJoinError] = useState("");
 
@@ -56,13 +56,13 @@ export function Home({ onStart }: HomeProps) {
   };
 
   return (
-    <div style={{ height: visibleHeight }} className="home-screen h-full overflow-y-auto bg-zinc-950 flex p-6">
+    <main style={{ height: visibleHeight }} className="home-screen h-full overflow-y-auto bg-zinc-950 flex p-6">
       <div className="w-full max-w-sm m-auto shrink-0">
         {/* Logo / title */}
         <div className="text-center mb-10">
           <BrandMark rounded className="mx-auto mb-5 h-16 w-16" />
           <h1 className="landing-brand brand-wordmark font-semibold text-white tracking-tight">
-            <span className="sr-only">Make Together</span>
+            <span className="sr-only">Make Together — video chat, online whiteboard and music collaboration</span>
             <span aria-hidden="true" className="grid [grid-template-columns:calc(50%_-_0.5rem)_1fr] items-baseline">
               <span className="brand-words text-brand-300">
                 <span className="brand-word-sizer">collaborate</span>
@@ -101,6 +101,7 @@ export function Home({ onStart }: HomeProps) {
                 setJoinError("");
               }}
               onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              aria-label="Session code"
               placeholder="Enter session code"
               className={`w-full bg-zinc-900 border ${
                 joinError
@@ -141,8 +142,9 @@ export function Home({ onStart }: HomeProps) {
               If you enable captions, your browser may send audio to a speech recognition service.
             </p>
           </details>
+          <a href="/guide/" className="inline-block text-brand-300 underline underline-offset-4">How to use Make Together</a>
         </footer>
       </div>
-    </div>
+    </main>
   );
 }
