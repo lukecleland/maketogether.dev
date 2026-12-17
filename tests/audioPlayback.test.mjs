@@ -556,3 +556,25 @@ test('the DAW playback owner publishes Stop at the end of the shared timeline', 
   assert.deepEqual(client.published.at(-1), ['stopped', 1800]);
   cleanup();
 });
+
+test('Stop releases a granted microphone while audio activation is still pending', async () => {
+  let released = false;
+  const client = dawClient({ microphone: async () => ({ getTracks: () => [{ stop() { released = true; } }] }) });
+  client.render([]); client.button('Record').props.onClick(); await flush();
+  client.button('Stop').props.onClick(); await flush(); client.render([]);
+  assert.equal(client.button('Record').props.disabled, false);
+  assert.equal(released, true);
+  client.resume(); await flush();
+  assert.equal(client.recorders.length, 0);
+});
+
+test('interrupted count-in stops the shared transport without starting a take', async () => {
+  const client = dawClient(), tracks = [client.track('piano')];
+  client.render(tracks);
+  client.view({ selected: 'track', region: null, zoom: 0, tempo: 120, countIn: true, click: false });
+  client.render(tracks); client.button('Record').props.onClick(); client.resume(); await flush();
+  assert.equal(client.published.at(-1)[0], 'count-in');
+  client.ctx.state = 'interrupted'; client.finishTimer(); await flush();
+  assert.equal(client.published.at(-1)[0], 'stopped');
+  assert.ok(client.published.every(([mode]) => mode !== 'recording'));
+});

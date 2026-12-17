@@ -243,6 +243,8 @@ export function unloopDawRegion(region: DawRegion): DawRegion {
     trimEnd: region.reverse ? region.trimEnd - phase : region.trimStart + phase + length };
 }
 export function trimDawRegion(region: DawRegion, edge: 'left' | 'right', delta: number): DawRegion {
+  // A split loop can begin partway through the source or end mid-cycle.
+  region = unloopDawRegion(region);
   const speed = region.speed ?? 1;
   const length = (region.trimEnd - region.trimStart) / speed;
   const next = { ...region, loopDuration: undefined, loopOffset: undefined };
