@@ -1,3 +1,4 @@
+import { RoomLock } from '../components/RoomLock';
 import { LiveSubtitles } from '../components/LiveSubtitles';
 import { useVisibleViewport } from '../hooks/useVisibleViewport';
 import { DRAWING_VIEWPORT, convertDrawing, migrateDrawingCoordinates } from '../utils/drawingCoordinates';
@@ -501,7 +502,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		};
 	}, [flushRoomSnapshot]);
 
-	const { remoteStreams, dataConnection, participantCount, connectionRevision, status, error, mediaStatus, retryMedia, replaceVideoTrack } = usePeer({
+	const { access, remoteStreams, dataConnection, participantCount, connectionRevision, status, error, mediaStatus, retryMedia, replaceVideoTrack } = usePeer({
 		roomCode,
 		isHost,
 		localStream
@@ -2489,6 +2490,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					paddingBottom: '0.5rem'
 				}}>
 				<div className="flex items-center gap-2 sm:gap-3 min-w-0">
+					<RoomLock access={access} />
 					<div className="flex min-w-0 items-center gap-1.5">
 						<BrandMark className="h-5 w-5" />
 						<span className="brand-wordmark text-white font-semibold text-sm sm:text-base tracking-tight truncate">maketogether</span>

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Home } from "./pages/Home";
-import { Session } from "./pages/Session";
 import { getCodeFromURL } from "./utils/roomCode";
+
+const Session = lazy(() => import("./pages/Session").then(module => ({ default: module.Session })));
 
 type AppState =
   | { view: "home" }
@@ -20,7 +21,9 @@ function App() {
   };
 
   if (state.view === "session") {
-    return <Session roomCode={state.roomCode} isHost={state.isHost} />;
+    return <Suspense fallback={<p role="status" className="grid h-full place-items-center text-zinc-300">Opening room…</p>}>
+      <Session roomCode={state.roomCode} isHost={state.isHost} />
+    </Suspense>;
   }
 
   return <Home onStart={handleStart} />;

@@ -24,9 +24,10 @@ test('shared room URLs go straight to the session as a guest; empty URLs keep th
   for (const [search, expected] of [['?room=%20sunflower%20', 'SUNFLOWER'], ['?room=MAKER', 'MAKER'], ['', null], ['?room=%20', null]]) {
     const code = load('src/utils/roomCode.ts', { URLSearchParams, window: { location: { search } } }, { './wordList': { WORDS } });
     const jsx = (type, props) => ({ type, props });
-    const { default: App } = load('src/App.tsx', {}, { react: { useState: init => [init(), () => {}] },
+    const { default: App } = load('src/App.tsx', {}, { react: { lazy: () => 'Session', Suspense: 'Suspense', useState: init => [init(), () => {}] },
       'react/jsx-runtime': { jsx }, './pages/Home': { Home: 'Home' }, './pages/Session': { Session: 'Session' }, './utils/roomCode': code });
-    const view = App();
+    const root = App();
+    const view = root.type === 'Suspense' ? root.props.children : root;
     assert.equal(view.type, expected ? 'Session' : 'Home');
     if (expected) { assert.equal(view.props.roomCode, expected); assert.equal(view.props.isHost, false); }
   }
