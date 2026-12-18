@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { DockButton } from './Dock';
 
-export function PdfWidget({ file, title, page = 1, transferProgress, onPageChange, onRestore, onClose, docked, onToggleDock }: {
+export function PdfWidget({ file, title, page = 1, transferProgress, onPageChange, onRestore, onClose }: {
   file?: File; title: string; page?: number; transferProgress?: number;
   onPageChange: (page: number) => void; onRestore: (file: File) => void;
-  onClose: () => void; docked: boolean; onToggleDock: () => void;
+  onClose: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<{ file: File; document: PDFDocumentProxy } | null>(null);
@@ -66,7 +65,7 @@ export function PdfWidget({ file, title, page = 1, transferProgress, onPageChang
   return <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950">
     <div className="drag-handle flex shrink-0 cursor-grab items-center justify-between gap-2 bg-zinc-900 px-3 py-2 text-zinc-300">
       <span className="truncate text-xs font-semibold">{title}</span>
-      <div className="flex items-center gap-1"><DockButton docked={docked} onToggle={onToggleDock} /><button onClick={onClose} aria-label="Close PDF">×</button></div>
+      <div className="flex items-center gap-1"><button onClick={onClose} aria-label="Close PDF">×</button></div>
     </div>
     <div className="no-drag flex shrink-0 items-center justify-center gap-3 p-2 text-xs text-zinc-200">
       <button disabled={!document || currentPage <= 1} onClick={() => onPageChange(currentPage - 1)} className="rounded bg-zinc-800 px-2 py-1 disabled:opacity-40" aria-label="Previous PDF page">Previous</button>

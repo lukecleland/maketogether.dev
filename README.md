@@ -80,8 +80,8 @@ place; restoring never moves or zooms the canvas.
   Mission Control-style overview of live panels, including minimized panels.
   Select one to focus it, or use Done/Escape to return. Both system controls
   stay at bottom right, separate from the shared dock.
-- A shared dock acts as a set of bookmarks into the canvas
-- Tag, rename, remove and jump to panels without relocating them
+- The dock always includes every panel and participant
+- Rename panels, jump to them and create or remove position markers
 - Ping a dock entry to draw the other participants' attention
 - See named, colour-coded participant cursors and toggle a fading laser trail
 - Double-click a participant in the dock to request their current viewport, or

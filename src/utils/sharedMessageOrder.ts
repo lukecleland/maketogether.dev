@@ -11,7 +11,7 @@ export class SharedMessageOrder {
     const id = message.id === 'local' ? `remote-peer:${source}` : String(message.id ?? '');
     switch (message.type) {
       case 'panel-update': case 'panel-announce': return `geometry:${id}`;
-      case 'note-update': case 'code-update': case 'audio-theme': case 'pdf-page':
+      case 'note-update': case 'code-update': case 'document-update': case 'audio-theme': case 'pdf-page':
       case 'browser-load': case 'browser-scroll': case 'dock-rename':
       case 'text-edit': case 'text-move': return `${message.type}:${id}`;
       case 'load': return `youtube-video:${id}`;

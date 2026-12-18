@@ -79,6 +79,7 @@ export function useDawSync(
     position: number,
     trackId?: string,
     countInEndsAt?: number,
+    takeEnded?: boolean,
   ) => {
     const activity: DawActivity = {
       revision: (latest.current?.revision ?? 0) + 1,
@@ -89,6 +90,7 @@ export function useDawSync(
       at: Date.now(),
       trackId,
       countInEndsAt,
+      takeEnded,
     };
     latest.current = activity;
     send(activity);

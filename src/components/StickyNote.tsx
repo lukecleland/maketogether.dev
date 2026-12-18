@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DockButton } from "./Dock";
 import { chordsOf, emptyChord } from "../types/panels";
 import type { ChordShape, NoteContent, NoteKind } from "../types/panels";
 import { codeFromText } from "../utils/code";
@@ -42,8 +41,7 @@ interface StickyNoteProps {
   note: NoteContent;
   onChange: (next: NoteContent) => void;
   onClose?: () => void;
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   title?: string;
 }
 
@@ -173,7 +171,7 @@ function ChordDiagram({
   );
 }
 
-export function StickyNote({ note, onChange, onClose, docked = false, onToggleDock, title = "Note" }: StickyNoteProps) {
+export function StickyNote({ note, onChange, onClose, title = "Note" }: StickyNoteProps) {
   const [showColours, setShowColours] = useState(false);
   const c = COLOURS[note.colour] ?? COLOURS.amber;
 
@@ -262,7 +260,6 @@ export function StickyNote({ note, onChange, onClose, docked = false, onToggleDo
               <circle cx="12" cy="12" r="8" />
             </svg>
           </button>
-          {onToggleDock && <DockButton docked={docked} onToggle={onToggleDock} />}
           {onClose && (
             <button
               onClick={onClose}

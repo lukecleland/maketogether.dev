@@ -2,7 +2,6 @@ import { SharedAudioPlayback } from "../utils/sharedAudioPlayback";
 import { TapeDeck } from './TapeDeck';
 import type { AudioTheme } from '../utils/audioTheme';
 import { useState, useRef, useCallback, useEffect } from "react";
-import { DockButton } from "./Dock";
 import { useYouTubeSync, type SyncMessage } from "../hooks/useYouTubeSync";
 import type { RoomDataConnection } from "../hooks/usePeer";
 import type { PanelPlayback } from "../types/panels";
@@ -74,8 +73,7 @@ export function AudioPlayer({
   initialFile,
   onClose,
   spatialVolume = 1,
-  docked = false,
-  onToggleDock,
+
   onTrackChange,
   transferProgress,
   onFileChosen,
@@ -92,9 +90,7 @@ export function AudioPlayer({
   onClose?: () => void;
   /** 0–1 multiplier from spatial positioning — updated by the parent on every canvas transform change. */
   spatialVolume?: number;
-  /** Whether this panel currently has a dock shortcut. */
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   /** Reports the loaded track name so the parent can label the dock chip. */
   onTrackChange?: (name: string) => void;
   /** 0–1 while a file is still arriving over the data channel. */
@@ -365,9 +361,6 @@ export function AudioPlayer({
           <select aria-label="Audio player theme" value={theme} onChange={event => onThemeChange?.(event.target.value as AudioTheme)} className="no-drag max-w-24 rounded border border-zinc-600 bg-zinc-900 px-1 py-0.5 text-[10px] text-zinc-300">
             <option value="digital">Digital</option><option value="record">Record player</option><option value="tape">Tape deck</option>
           </select>
-          {onToggleDock && (
-            <DockButton docked={docked} onToggle={onToggleDock} />
-          )}
           {onClose && (
             <button
               onClick={onClose}

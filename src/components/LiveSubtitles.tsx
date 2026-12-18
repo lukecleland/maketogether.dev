@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { RoomDataConnection } from '../hooks/usePeer';
 
 interface Recognition {
@@ -39,6 +39,8 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [settingsOpen, closeSettings]);
   const [enabled, setEnabled] = useState(false);
+  const [language, setLanguage] = useState(navigator.language || 'en-US');
+  const failures = useRef(0);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
   const [size, setSize] = useState(() => {
@@ -72,6 +74,10 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
     connection.on('data', receive);
     return () => connection.off('data', receive);
   }, [connection, updateCue]);
+  // Joining or reconnecting changes the mesh without interrupting recognition.
+  const broadcast = useEffectEvent((text: string) => {
+    if (connection?.open) connection.send({ type: 'subtitle', text });
+  });
   useEffect(() => {
     if (!enabled || !microphoneEnabled || !RecognitionAPI) return;
     const recognition = new RecognitionAPI();
@@ -79,14 +85,16 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
     let restart: ReturnType<typeof setTimeout> | undefined;
     const publish = (text: string) => {
       updateCue('local', text);
-      if (connection?.open) connection.send({ type: 'subtitle', text });
+      broadcast(text);
     };
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = navigator.language || 'en-US';
+    recognition.lang = language;
     recognition.onresult = event => {
       if (stopped) return;
       const text = Array.from(event.results).slice(event.resultIndex).map(result => result[0].transcript).join(' ').trim();
+      if (!text) return;
+      failures.current = 0;
       setError('');
       publish(text.slice(-240));
     };
@@ -99,10 +107,14 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
       clearTimeout(restart);
       recognition.abort();
       publish('');
+      if (['network', 'aborted', 'audio-capture'].includes(event.error) && failures.current < 3) {
+        const delay = 2000 * 2 ** failures.current++;
+        restart = setTimeout(() => setRetry(value => value + 1), delay);
+      }
     };
     const start = () => {
       if (stopped) return;
-      try { recognition.start(); }
+      try { recognition.start(); setError(''); }
       catch { stopped = true; setError('Could not start speech recognition. Try again.'); }
     };
     recognition.onend = () => { if (!stopped) restart = setTimeout(start, 1000); };
@@ -116,7 +128,7 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
       recognition.abort();
       publish('');
     };
-  }, [enabled, microphoneEnabled, connection, updateCue, retry]);
+  }, [enabled, microphoneEnabled, language, updateCue, retry]);
 
   const nameFor = (id: string) => {
     if (labels[id]) return labels[id];
@@ -129,7 +141,7 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
       <div className="subtitle-buttons" role="group" aria-label="Caption controls">
         <button className="subtitle-toggle" aria-label="Closed captions" aria-pressed={enabled}
           title={enabled ? 'Turn captions off' : 'Turn captions on and share your speech with this room'}
-          onClick={() => { setError(''); setEnabled(value => !value); }}>CC</button>
+          onClick={() => { failures.current = 0; setError(''); setEnabled(value => !value); }}>CC</button>
         <button ref={settingsButton} aria-label="Subtitle settings" title="Subtitle settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <path strokeLinejoin="round" d="m9 3-.6 2.4-2.1 1.2L4 6l-2 3.5 1.7 1.8v2.4L2 15.5 4 19l2.3-.6 2.1 1.2L9 22h4l.6-2.4 2.1-1.2 2.3.6 2-3.5-1.7-1.8v-2.4L20 9.5 18 6l-2.3.6-2.1-1.2L13 3Z" />
@@ -145,6 +157,11 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
           <strong>Live subtitles</strong>
           <button type="button" aria-label="Close subtitle settings" title="Close subtitle settings" onClick={closeSettings}>×</button>
         </div>
+        {RecognitionAPI && <label>Spoken language
+          <select className="max-w-full rounded bg-zinc-800 p-1" value={language} onChange={event => { failures.current = 0; setLanguage(event.target.value); }}>
+            {[...new Set([navigator.language || 'en-US', 'en-US', 'en-AU', 'en-GB', 'ja-JP', 'fr-FR', 'de-DE', 'es-ES', 'pt-BR', 'zh-CN', 'ko-KR'])].map(code => <option key={code} value={code}>{code}</option>)}
+          </select>
+        </label>}
         <label>Text size: {size}px<input aria-label="Subtitle text size" type="range" min="16" max="40" step="2" value={size} onChange={event => {
           const next = Number(event.target.value); setSize(next);
           try { localStorage.setItem('maketogether.subtitleSize', String(next)); } catch { /* Storage is optional. */ }
@@ -153,7 +170,7 @@ export function LiveSubtitles({ connection, microphoneEnabled, labels, participa
         <p>{!RecognitionAPI ? 'This browser cannot transcribe speech. You can still view shared captions.' : enabled && !microphoneEnabled ? 'Captions paused — unmute your microphone to continue.' : 'Turn CC on to show captions and share your speech with this room. Each speaker must enable CC. Your browser may process speech online.'}</p>
         {error && <>
           <p role="alert">{error}</p>
-          <button onClick={() => { setError(''); setRetry(value => value + 1); }}>Retry speech recognition</button>
+          <button onClick={() => { failures.current = 0; setError(''); setRetry(value => value + 1); }}>Retry speech recognition</button>
         </>}
       </section>}
     </div>

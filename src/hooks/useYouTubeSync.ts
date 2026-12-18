@@ -42,7 +42,8 @@ export type SyncMessage = (
 	| { type: 'room-state-request'; requestId?: string }
 	| { type: 'room-state-snapshot'; snapshot: RoomSnapshot; requestId?: string }
 	| { type: 'room-state-import'; snapshot: RoomSnapshot }
-	| { type: 'load'; id: string; videoId: string }
+	| { type: 'load'; id: string; videoId: string; at?: number }
+	| { type: 'youtube-state'; id: string; videoId: string; time: number; playing: boolean; at: number }
 	| { type: 'play'; id: string; time: number; at?: number }
 	| { type: 'pause'; id: string; time: number; at?: number }
 	| { type: 'seek'; id: string; time: number; at?: number; playing?: boolean }
@@ -106,7 +107,9 @@ export type SyncMessage = (
 	| { type: 'note-update'; id: string; note: NoteContent }
 	| { type: 'spawn-code'; id: string; state: PanelState; code: CodeContent }
 	| { type: 'code-update'; id: string; code: CodeContent }
-	| { type: 'spawn-daw'; id: string; state: PanelState }
+	| { type: 'spawn-document'; id: string; state: PanelState }
+	| { type: 'document-update'; id: string; html: string }
+	| { type: 'spawn-daw'; id: string; state: PanelState; dawId?: string }
 	| { type: 'daw-track'; id: string; track: DawTrack }
 	| { type: 'spawn-recorder'; id: string; state: PanelState }
 	| { type: 'recording-select'; id: string; recordingId: string }

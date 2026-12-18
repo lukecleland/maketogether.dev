@@ -15,6 +15,7 @@ test('mobile controls remain within the visible viewport in portrait, landscape 
     await page.getByRole('button', { name: 'Start Session', exact: true }).click();
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();
     await page.locator('.widget-menu').getByRole('button', { name: 'DAW', exact: true }).click();
+    await page.getByRole('button', { name: 'New Session', exact: true }).click();
 
     async function within(selector, bounds) {
       await expect.poll(async () => page.locator(selector).evaluateAll((nodes, b) => nodes.length > 0 && nodes.every(node => {
@@ -54,7 +55,7 @@ test('mobile controls remain within the visible viewport in portrait, landscape 
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();
     await within('.widget-menu', bounds);
     await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
+    await page.getByRole('button', { name: 'Go to New Session', exact: true }).click();
     await page.getByRole('button', { name: 'Expand DAW', exact: true }).click();
     await within('[data-panel-expanded]', bounds);
     await within('.landscape-expand', bounds);

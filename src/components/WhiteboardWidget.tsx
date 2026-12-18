@@ -1,11 +1,10 @@
 import { useRef, useState } from 'react';
-import { DockButton } from './Dock';
 import { useMovementSync } from '../hooks/useMovementSync';
 import { emptyBoard, type BoardChange, type BoardContent, type BoardItem } from '../utils/whiteboardPanel';
 
-export function WhiteboardWidget({ content = emptyBoard(), onChange, onClose, onMinimize, docked, onToggleDock, title = 'Whiteboard' }: {
+export function WhiteboardWidget({ content = emptyBoard(), onChange, onClose, onMinimize, title = 'Whiteboard' }: {
   content?: BoardContent; onChange: (change: BoardChange) => void; onClose: () => void; onMinimize: () => void;
-  docked: boolean; onToggleDock: () => void; title?: string;
+    title?: string;
 }) {
   const [tool, setTool] = useState<BoardItem['kind'] | 'eraser'>('pen');
   const [color, setColor] = useState('#7c3aed');
@@ -32,7 +31,6 @@ export function WhiteboardWidget({ content = emptyBoard(), onChange, onClose, on
     <div className="drag-handle flex shrink-0 cursor-grab items-center justify-between bg-zinc-900 px-3 py-2 text-xs text-zinc-200">
       <span className="truncate font-semibold">{title}</span>
       <div className="flex items-center gap-2">
-        <DockButton docked={docked} onToggle={onToggleDock} reserveMinimizeSlot={false} />
         <button className="no-drag" aria-label="Minimise whiteboard" onClick={onMinimize}>_</button>
         <button className="no-drag" aria-label="Close whiteboard" onClick={onClose}>×</button>
       </div>

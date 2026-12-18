@@ -594,12 +594,12 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 /* Viewport subtitles stay readable independently of canvas zoom. */
 .subtitle-controls { position: fixed; z-index: 1204; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); }
-.subtitle-buttons button { background: #27272a; color: white; border: 1px solid #71717a; border-radius: 6px; padding: 6px 10px; font-weight: 700; }
-.subtitle-buttons { display: flex; gap: 2px; }
-.subtitle-buttons button { display: flex; align-items: center; justify-content: center; min-height: 36px; }
+.subtitle-buttons { display: flex; gap: 2px; padding: 4px; border: 1px solid #ffffff30; border-radius: 14px; background: linear-gradient(145deg, #454754ee, #252630f5); box-shadow: 0 5px 22px #0008, inset 0 1px 0 #ffffff20; backdrop-filter: blur(20px); }
+.subtitle-buttons button { color: #ececf5; border-radius: 9px; padding: 6px; font-weight: 700; display: grid; place-items: center; width: 65px; min-height: 36px; }
+.subtitle-buttons button:hover { background: #ffffff20; }
 .subtitle-buttons .subtitle-toggle[aria-pressed="true"] { background: #7c3aed; border-color: #c4b5fd; color: #fff; box-shadow: 0 0 0 2px #a78bfa40; }
 .subtitle-controls .subtitle-status { display: block; position: absolute; right: 0; top: 100%; white-space: nowrap; color: #fcd34d; background: #18181b; font-size: 11px; padding: 2px 4px; border-radius: 4px; }
-.subtitle-settings { position: absolute; right: 0; bottom: 42px; width: min(300px, calc(100vw - 24px)); max-height: 65dvh; overflow: auto; display: grid; gap: 12px; padding: 16px; border: 1px solid #52525b; border-radius: 12px; background: #18181b; color: white; font-size: 14px; box-shadow: 0 8px 30px #0008; }
+.subtitle-settings { position: absolute; right: 0; bottom: 52px; width: min(300px, calc(100vw - 24px)); max-height: 65dvh; overflow: auto; display: grid; gap: 12px; padding: 16px; border: 1px solid #52525b; border-radius: 12px; background: #18181b; color: white; font-size: 14px; box-shadow: 0 8px 30px #0008; }
 .subtitle-settings label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .subtitle-settings input[type="range"] { width: 100%; }
 .subtitle-settings button { background: #3f3f46; border-radius: 6px; padding: 8px; }
@@ -617,7 +617,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 @media (max-width: 639px), (any-pointer: coarse) and (max-width: 1023px) {
   .subtitle-controls { right: var(--caption-right); bottom: calc(var(--visible-bottom, 0px) + 4px + env(safe-area-inset-bottom)); }
-  .subtitle-buttons button { width: 30px; min-height: 30px; padding: 0; font-size: 12px; }
+  .subtitle-buttons { padding: 1px; border-radius: 7px; }
+  .subtitle-buttons button { width: 26px; min-height: 26px; border-radius: 5px; padding: 0; font-size: 12px; }
   .subtitle-controls .subtitle-status { top: auto; bottom: 100%; }
   .subtitle-settings {
     position: fixed; right: calc(var(--visible-right, 0px) + 12px);
@@ -625,3 +626,16 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
     width: min(300px, calc(var(--visible-width, 100vw) - 24px));
   }
 }
+
+[data-daw-timeline] { scrollbar-gutter: stable; scrollbar-color: #71717a #18181b; touch-action: pan-x pan-y; }
+[data-daw-timeline]::-webkit-scrollbar { width: 12px; height: 12px; }
+[data-daw-timeline]::-webkit-scrollbar-thumb { background: #71717a; border: 2px solid #18181b; border-radius: 8px; }
+[data-daw-timeline]::-webkit-scrollbar-track { background: #18181b; }
+.document-page { overflow-wrap: anywhere; }
+.document-page h1, .document-page h2, .document-page h3 { font-weight: 700; line-height: 1.3; margin: .6em 0 .35em; }
+.document-page h1 { font-size: 1.8em; }
+.document-page h2 { font-size: 1.4em; }
+.document-page p { margin-bottom: .6em; }
+.document-page ul, .document-page ol { padding-left: 1.6em; list-style: disc; }
+.document-page ol { list-style: decimal; }
+.document-page blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8158f8; color: #52525b; }

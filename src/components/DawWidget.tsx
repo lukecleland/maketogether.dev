@@ -58,7 +58,7 @@ interface Props {
   onFile: (recording: RecordingClip) => void;
   onClose: () => void;
   onMinimize: () => void;
-  onToggleDock: () => void;
+  onSave: () => void;
   transferProgress?: number;
   minimized?: boolean;
 }
@@ -81,7 +81,7 @@ export function DawWidget({
   onFile,
   onClose,
   onMinimize,
-  onToggleDock,
+  onSave,
   transferProgress,
   minimized = false,
 }: Props) {
@@ -104,6 +104,9 @@ export function DawWidget({
     );
   }, []);
   const receivedCommandRef = useRef("");
+  const preparingTake = useRef(false);
+  const pickedTrack = useRef(false);
+  const [peerRecording, setPeerRecording] = useState(false);
   const localTakeRef = useRef(false);
   const [remoteNotes, setRemoteNotes] = useState<DawMidiNote[]>([]);
   const contextRef = useRef<AudioContext | null>(null);
@@ -153,8 +156,10 @@ export function DawWidget({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState(false);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const [zoom, setZoomLocal] = useState(0);
   const setSelected = (value: string | null) => {
+    pickedTrack.current = true;
     setSelectedLocal(value);
     sync.publishView({ selected: value });
   };
@@ -406,14 +411,15 @@ export function DawWidget({
     remoteActivityRef.current = null;
   });
 
+  const showingTake = recording || peerRecording;
   // One animation clock owns the visible playhead. Network snapshots and audio
   // scheduling must not write older positions over an already-rendered frame.
   useEffect(() => {
-    if (!playing && !recording) return;
+    if (!playing && !showingTake) return;
     let frame = 0;
     const tick = () => {
       const remote = remoteActivityRef.current;
-      if (recording) {
+      if (showingTake) {
         const elapsed =
           remote?.mode === "recording"
             ? remotePosition(remote) - remote.position
@@ -451,7 +457,7 @@ export function DawWidget({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, recording, remotePosition]);
+  }, [playing, showingTake, remotePosition]);
 
   useEffect(() => {
     if (!recording || remoteActivityRef.current?.mode === "recording") return;
@@ -829,6 +835,7 @@ export function DawWidget({
 
   const finishRecording = () => {
     if (remoteActivityRef.current?.mode === "recording") {
+      setPeerRecording(false);
       sync.publish("stopped", remotePosition(remoteActivityRef.current));
       remoteActivityRef.current = null;
       setRecording(false);
@@ -885,7 +892,7 @@ export function DawWidget({
       setRecording(false);
       setLiveTake(null);
       setPlayhead(take.start + length);
-      if (localTakeRef.current) sync.publish("stopped", take.start + length);
+      if (localTakeRef.current) sync.publish("stopped", take.start + length, undefined, undefined, true);
       localTakeRef.current = false;
       return;
     }
@@ -906,7 +913,7 @@ export function DawWidget({
   };
 
   const stopTransport = () => {
-    if (recording) finishRecording();
+    if (recording || peerRecording) finishRecording();
     else stop();
   };
 
@@ -931,7 +938,7 @@ export function DawWidget({
     if (!aliveRef.current || request !== transportRequestRef.current) return false;
     setCountInEndsAt(null);
     if (ctx.state !== 'running') {
-      sync.publish("stopped", start);
+      sync.publish("stopped", start, undefined, undefined, true);
       setAudioBlocked(true);
       setError("Count-in interrupted. Enable audio and try recording again.");
       return false;
@@ -945,13 +952,26 @@ export function DawWidget({
       return;
     }
     if (busy) return;
-    const start = currentPosition();
+    const remote = remoteActivityRef.current;
+    const start = remote?.mode === "recording" ? remotePosition(remote) : currentPosition();
     if (start >= MAX_DAW_SECONDS - 0.01) {
       setError("Move the playhead before the 30-minute limit to record.");
       return;
     }
     setError("");
-    stop();
+    // Joining a take must not publish a Stop to the other recorders.
+    stop(false, false);
+    remoteActivityRef.current = null;
+    setPeerRecording(false);
+    preparingTake.current = true;
+    try {
+      await beginTake(start);
+    } finally {
+      preparingTake.current = false;
+    }
+  };
+
+  const beginTake = async (start: number) => {
     if (selectedTrack?.kind === "midi") {
       const request = ++transportRequestRef.current;
       if (countIn || click) {
@@ -1063,6 +1083,7 @@ export function DawWidget({
           sync.publish(
             "stopped",
             start + (performance.now() - recordingStartedRef.current) / 1000,
+            undefined, undefined, true,
           );
         localTakeRef.current = false;
         if (ownsTransport) {
@@ -1094,7 +1115,7 @@ export function DawWidget({
       try {
         recorder.start(1000);
       } catch (error) {
-        if (countIn) sync.publish("stopped", start);
+        if (countIn) sync.publish("stopped", start, undefined, undefined, true);
         throw error;
       }
       recordingStartedRef.current = performance.now();
@@ -1189,6 +1210,9 @@ export function DawWidget({
     id,
     dataConnection,
     (activity) => {
+      // A take owns its local recorder until it finishes or someone sends an
+      // explicit transport Stop. Peer count-ins, takes and finishes are independent.
+      if ((localTakeRef.current || preparingTake.current) && (activity.mode !== "stopped" || activity.takeEnded)) return;
       const changed = receivedCommandRef.current !== activity.id;
       receivedCommandRef.current = activity.id;
       if (changed) {
@@ -1204,6 +1228,7 @@ export function DawWidget({
         }
         stop(false, false);
       }
+      setPeerRecording(activity.mode === "recording");
       remoteActivityRef.current = activity;
       const position = remotePosition(activity);
       if (activity.mode === "count-in") {
@@ -1219,7 +1244,7 @@ export function DawWidget({
           try { void resumeDawAudio(context()).catch(() => setAudioBlocked(true)); }
           catch { setAudioBlocked(true); }
         }
-        setRecording(true);
+        setRecording(false);
         setLiveTake({ trackId: activity.trackId!, start: activity.position });
         if (changed) setRecordingSeconds(position - activity.position);
         setLivePeaks(activity.peaks ?? []);
@@ -1269,8 +1294,11 @@ export function DawWidget({
       };
     },
     (view) => {
-      setSelectedLocal(view.selected);
-      setSelectedRegionIdLocal(view.region);
+      // A collaborator choosing an input must not disarm my selected track.
+      if ((!pickedTrack.current || view.selected === selected) && !localTakeRef.current && !preparingTake.current) {
+        setSelectedLocal(view.selected);
+        setSelectedRegionIdLocal(view.region);
+      }
       setZoomLocal(view.zoom);
       setTempo(view.tempo ?? 120);
       setClick(view.click ?? false);
@@ -1603,6 +1631,7 @@ export function DawWidget({
   const menuItems =
     menu?.kind === "File"
       ? [
+          { label: "Save session…", action: onSave },
           { label: "Import Audio…", action: importAudio, disabled: locked },
           {
             label: "Export WAV…",
@@ -1784,6 +1813,29 @@ export function DawWidget({
       aria-label={`${title} multitrack editor`}
       aria-keyshortcuts="Space R Enter Delete Backspace M S Meta+D Control+D"
       data-daw-root
+      onTouchStart={event => {
+        if (event.touches.length !== 2) return;
+        const [a, b] = Array.from(event.touches);
+        pinch.current = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom };
+      }}
+      onTouchMove={event => {
+        if (!pinch.current || event.touches.length !== 2) return;
+        const [a, b] = Array.from(event.touches);
+        const delta = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) - pinch.current.distance;
+        setZoom(Math.max(0, Math.min(100, Math.round(pinch.current.zoom + delta / 4))));
+      }}
+      onTouchEnd={() => { pinch.current = null; }}
+      onTouchCancel={() => { pinch.current = null; }}
+      onWheel={event => {
+        const timeline = timelineRef.current;
+        if (!timeline || (event.target as Element).closest('input, select, [role="menu"]')) return;
+        if (event.ctrlKey || event.metaKey) {
+          setZoom(previous => Math.max(0, Math.min(100, previous - event.deltaY / 3)));
+        } else if (!timeline.contains(event.target as Node)) {
+          timeline.scrollTop += event.deltaY;
+          timeline.scrollLeft += event.deltaX;
+        }
+      }}
       onKeyDown={handleKeyDown}
       onKeyUp={(e) => e.stopPropagation()}
       onFocusCapture={() => setKeyboardActive(true)}
@@ -1813,10 +1865,10 @@ export function DawWidget({
           <button
             className={button}
             data-native-keys
-            onClick={onToggleDock}
-            aria-label="Bookmark DAW"
+            onClick={onSave}
+            aria-label="Save session"
           >
-            ◇
+            Save
           </button>
           <button
             className={button}
@@ -1833,6 +1885,7 @@ export function DawWidget({
             className={button}
             data-native-keys
             onClick={onClose}
+            disabled={busy || recording}
             aria-label="Close DAW"
           >
             ×
@@ -1963,7 +2016,7 @@ export function DawWidget({
               {time(recording ? recordingSeconds : playhead)}
             </output>
             <span className="block text-[9px] uppercase tracking-widest text-zinc-500">
-              {countInEndsAt ? "Count in" : recording ? "Recording" : playing ? "Playing" : "Stopped"}
+              {countInEndsAt ? "Count in" : recording ? "Recording" : peerRecording ? "Peer recording" : playing ? "Playing" : "Stopped"}
             </span>
           </div>
           <button className={button} aria-label="Undo region edit" disabled={!historyRef.current.canUndo || busy || recording} onClick={() => replayRegionEdit('undo')}>Undo</button>
@@ -2063,7 +2116,7 @@ export function DawWidget({
           ref={timelineRef}
           data-daw-timeline
           onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
-          className="min-h-0 flex-1 overflow-auto"
+          className="min-h-0 flex-1 overflow-x-auto overflow-y-scroll overscroll-contain"
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -2103,7 +2156,7 @@ export function DawWidget({
                   )}
                 </div>
               </div>
-              {!active.length && <p className="sticky left-0 w-fit max-w-sm px-5 py-8 text-xs text-zinc-500">Make Music Together. Seek anywhere on the ruler, then record a take or add audio.</p>}
+              {!active.length && <p className="sticky left-0 w-fit max-w-sm px-5 py-8 text-xs text-zinc-500">Seek anywhere on the ruler, then record a take or add audio.</p>}
               {active.map((track, index) => (
                 <div
                   key={track.id}
@@ -2358,7 +2411,7 @@ export function DawWidget({
                             regionId: region.id,
                           });
                         }}
-                        className={`absolute inset-y-0 min-w-1 touch-none overflow-hidden rounded ${region.loopDuration === undefined ? 'border' : 'border-0'} text-left outline-none focus:ring-1 focus:ring-white`}
+                        className={`absolute inset-y-0 min-w-1 touch-pan-y overflow-hidden rounded ${region.loopDuration === undefined ? 'border' : 'border-0'} text-left outline-none focus:ring-1 focus:ring-white`}
                         style={{
                           left: `${(region.start / timelineSeconds) * 100}%`,
                           width: `${(regionDuration(region) / timelineSeconds) * 100}%`,
@@ -2491,7 +2544,7 @@ export function DawWidget({
 
                       </div>
                     ))}
-                    {recording && liveTake?.trackId === track.id && (
+                    {(recording || peerRecording) && liveTake?.trackId === track.id && (
                       <div
                         data-live-recording
                         aria-label="Live recording waveform"

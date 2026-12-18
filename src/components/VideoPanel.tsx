@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { DockButton } from "./Dock";
 
 interface VideoPanelProps {
   stream: MediaStream | null;
   label: string;
   muted?: boolean;
-  /** Whether this panel currently has a dock shortcut. */
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   localControls?: boolean;
   microphoneEnabled?: boolean;
   cameraEnabled?: boolean;
@@ -21,8 +18,7 @@ export function VideoPanel({
   stream,
   label,
   muted = false,
-  docked = false,
-  onToggleDock,
+
   localControls = false,
   microphoneEnabled = true,
   cameraEnabled = true,
@@ -102,7 +98,6 @@ export function VideoPanel({
               </button>
             </>
           )}
-          {onToggleDock && <DockButton docked={docked} onToggle={onToggleDock} />}
         </div>
         {onMinimize && <button onClick={onMinimize} className="no-drag ml-auto flex h-5 w-4 items-center justify-center text-base leading-none text-zinc-400 hover:text-white" title="Minimise to dock" aria-label="Minimise to dock">_</button>}
       </div>
