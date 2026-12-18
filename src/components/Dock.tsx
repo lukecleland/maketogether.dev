@@ -1,41 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
-/**
- * Dock — a bottom-centre bar of shortcuts back to panels out on the canvas.
- *
- * ## What it is for
- * Panels can end up anywhere on the infinite canvas. Docking one adds a chip
- * here; clicking that chip flies the viewport back to the panel. The panel
- * itself never moves — this is navigation, not relocation.
- *
- * ## Shared bookmarks
- * Tagging a panel adds a chip to *both* docks — these are landmarks in the
- * shared canvas, not private shortcuts. A chip that arrived from the other
- * person pulses until you click it, so you notice it without your viewport
- * being hijacked. Renames are shared too.
- *
- * Dismissing, though, is local: your × clears your own bar only. Otherwise one
- * person could delete a bookmark out of the other's UI, which is how you get
- * "where did my pill go?".
- *
- * ## Renaming
- * The pencil button on a chip renames it. Submitting an empty name clears the
- * custom label and reverts to the automatic one — the video title, file name,
- * or a numbered fallback.
- *
- * Renaming is deliberately *not* on double-click: the chip's single click is
- * "jump to this panel", so a double-click would fire a viewport flight before
- * the rename box opened. Debouncing the click to detect double-clicks would
- * put latency on the common action to serve the rare one. The pencil and ×
- * are always visible rather than revealed on hover, since touch devices have
- * no hover state.
- *
- * Renders nothing when the dock is empty.
- */
-
+/** Permanent panel navigation and removable canvas position markers. */
 export interface DockEntry {
   id: string;
-  type: "local" | "remote" | "youtube" | "audio" | "browser" | "position" | "note" | "code" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
+  type: "local" | "remote" | "youtube" | "audio" | "browser" | "position" | "note" | "code" | "document" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
   label: string;
   /** True when the label is a user-set name rather than a derived one. */
   renamed?: boolean;
@@ -75,6 +43,7 @@ function DockIcon({ type }: { type: DockEntry["type"] }) {
   if (type === "recorder") {
     return <span className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-red-300 bg-red-500" />;
   }
+  if (type === "document") return <span aria-hidden="true">¶</span>;
   if (type === "code") {
     return <span className="shrink-0 font-mono text-xs font-bold text-emerald-400">&lt;/&gt;</span>;
   }
@@ -151,46 +120,6 @@ function DockIcon({ type }: { type: DockEntry["type"] }) {
         d="M15 10l4.553-2.069A1 1 0 0121 8.806v6.388a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"
       />
     </svg>
-  );
-}
-
-/**
- * DockButton — the toggle that lives in a panel's header bar.
- * Filled bookmark = currently docked.
- */
-export function DockButton({
-  docked,
-  onToggle,
-  reserveMinimizeSlot = true,
-}: {
-  docked: boolean;
-  onToggle: () => void;
-  reserveMinimizeSlot?: boolean;
-}) {
-  return (
-    <button
-      onClick={onToggle}
-      className={`no-drag transition-colors ${reserveMinimizeSlot ? "mr-5" : ""} ${
-        docked ? "text-brand-400 hover:text-brand-300" : "text-zinc-400 hover:text-white"
-      }`}
-      title={docked ? "Remove from dock" : "Add to dock"}
-      aria-label={docked ? "Remove from dock" : "Add to dock"}
-      aria-pressed={docked}
-    >
-      <svg
-        className="w-4 h-4"
-        viewBox="0 0 24 24"
-        fill={docked ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-4-7 4V5z"
-        />
-      </svg>
-    </button>
   );
 }
 
@@ -370,12 +299,12 @@ export function Dock({ entries, onJump, onRemove, onRename, onPing, onParticipan
 
             {/* Participants are permanent anchors — you can always get back to
                 a face, so their chips carry no delete button. */}
-            {entry.type !== "local" && entry.type !== "remote" && (
+            {entry.type === "position" && (
               <button
                 onClick={() => onRemove(entry.id)}
                 className="text-zinc-400 hover:text-red-400 transition-colors shrink-0"
-                title="Undock (remove from this bar)"
-                aria-label={`Remove ${entry.label} from dock`}
+                title="Delete canvas marker"
+                aria-label={`Delete marker ${entry.label}`}
               >
                 <svg
                   className="w-3.5 h-3.5"

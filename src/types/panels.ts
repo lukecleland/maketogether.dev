@@ -6,7 +6,7 @@ import type { DawTrack } from "../utils/daw";
 export type PanelId = "local" | "remote";
 
 /** The type of a dynamically-spawned panel. */
-export type DynamicPanelType = "youtube" | "audio" | "browser" | "note" | "code" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
+export type DynamicPanelType = "youtube" | "audio" | "browser" | "note" | "code" | "document" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
 
 export interface CodeContent {
   text: string;
@@ -109,6 +109,8 @@ export interface DynamicPanel {
   type: DynamicPanelType;
   state: PanelState;
   dawTracks?: DawTrack[];
+  dawId?: string;
+  documentHtml?: string;
   whiteboard?: BoardContent;
   initialVideoId?: string;
   initialFile?: File;

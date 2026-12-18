@@ -280,13 +280,18 @@ test('peer Stop finishes the real microphone recorder and retains the completed 
   assert.equal(client.published.length, count, 'finalizing must not echo or override the peer command');
 });
 
-test('a delayed recorder completion cannot clear a newer peer recording indicator', async () => {
+test('simultaneous peer recording and finishing leave the local recorder running', async () => {
   const client = dawClient({ microphone: async () => ({ getTracks: () => [{ stop() {} }] }) });
   client.render([]); client.button('Record').props.onClick(); await flush();
   client.resume(); await flush();
   client.receive({ revision: 3, id: 'new-take', owner: 'peer', mode: 'recording', position: 4, trackId: 'other', at: Date.now() });
+  assert.equal(client.recorders[0].state, 'recording');
+  client.receive({ revision: 4, id: 'peer-finished', owner: 'peer', mode: 'stopped', position: 6, takeEnded: true, at: Date.now() });
+  assert.equal(client.recorders[0].state, 'recording');
+  client.render(client.trackUpdates);
+  client.button('Finish recording').props.onClick();
   client.recorders[0].onstop(); await flush(); client.render(client.trackUpdates);
-  assert.equal(client.button('Finish recording').props['aria-pressed'], true);
+  assert.equal(client.button('Record').props['aria-pressed'], false);
   assert.equal(client.imported.length, 1);
 });
 

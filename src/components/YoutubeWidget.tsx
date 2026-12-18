@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useYouTubeSync, type SyncMessage } from "../hooks/useYouTubeSync";
 import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
-import { DockButton } from "./Dock";
 import type { RoomDataConnection } from "../hooks/usePeer";
 import type { PanelPlayback } from "../types/panels";
 
@@ -12,9 +11,7 @@ interface YoutubeWidgetProps {
   onClose?: () => void;
   /** 0–1 spatial volume multiplier updated by the parent on every canvas transform change. */
   spatialVolume?: number;
-  /** Whether this panel currently has a dock shortcut. */
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   onMinimize?: () => void;
   /** Reports the loaded video's title so the parent can label the dock chip. */
   onTitleChange?: (title: string) => void;
@@ -59,8 +56,7 @@ export function YoutubeWidget({
   initialVideoId,
   onClose,
   spatialVolume = 1,
-  docked = false,
-  onToggleDock,
+
   onMinimize,
   onTitleChange,
   initialPlayback,
@@ -82,6 +78,8 @@ export function YoutubeWidget({
   // Wait for the actual state/position acknowledgement, never a fixed timeout.
   const applyingRef = useRef(false);
   const blockedRef = useRef(false);
+  const videoRef = useRef(initialVideoId);
+  const lastCorrection = useRef(0);
   const sampleRef = useRef<{ time: number; at: number; state: number } | null>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
   // sendSync is set below after useYouTubeSync; use a ref to avoid circular deps
@@ -109,7 +107,7 @@ export function YoutubeWidget({
       const intent = playbackStateRef.current;
       const time = getCurrentTime();
       if (state === 1) { blockedRef.current = false; setBlocked(false); }
-      if (applyingRef.current) {
+      if (applyingRef.current && state !== 0) {
         const expected = intent.playing ? currentSyncedTime(intent.time, intent.at) : intent.time;
         if ((state === (intent.playing ? 1 : 2) || (!intent.playing && state === 5)) && Math.abs(time - expected) < 2) {
           applyingRef.current = false;
@@ -145,6 +143,7 @@ export function YoutubeWidget({
       setInputValue(watchUrl(initialVideoId));
       setHasVideo(true);
       applyingRef.current = true;
+      videoRef.current = initialVideoId;
       if (initialPlayback) {
         setPlaying(initialPlayback.playing); setPosition(initialPlayback.time);
         playbackStateRef.current = { ...initialPlayback, at: initialPlayback.at ?? Date.now() };
@@ -169,6 +168,15 @@ export function YoutubeWidget({
       if (++tickCount % 4 === 0) onPlaybackChangeRef.current?.({ time, playing: intent.playing, at: Date.now() });
       const actual = getCurrentTime(), state = getPlayerState();
       if (applyingRef.current && !blockedRef.current && state === (intent.playing ? 1 : 2) && Math.abs(actual - time) < 2) applyingRef.current = false;
+      if (dataConnection?.isLead && videoRef.current && tickCount % 12 === 0) {
+        sendSyncRef.current({ type: "youtube-state", id, videoId: videoRef.current, time, playing: intent.playing, at: Date.now() });
+      }
+      // Slow iframe startup or buffering can miss the acknowledgement window.
+      // Catch up locally instead of suppressing all subsequent iframe events.
+      if (applyingRef.current && !blockedRef.current && state === 1 && intent.playing && Math.abs(actual - time) >= 2 && Date.now() - lastCorrection.current > 2000) {
+        lastCorrection.current = Date.now();
+        seekTo(time);
+      }
       const previous = sampleRef.current;
       // A paused iframe seek need not emit any state-change event.
       if (!applyingRef.current && !blockedRef.current && state === 2 && previous?.state === 2 && Math.abs(actual - previous.time) > 0.5) {
@@ -189,18 +197,40 @@ export function YoutubeWidget({
     };
     document.addEventListener("visibilitychange", recover);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", recover); };
-  }, [id, getCurrentTime, getDuration, getPlayerState, hasVideo, seekTo, playVideo, pauseVideo]);
+  }, [id, dataConnection, getCurrentTime, getDuration, getPlayerState, hasVideo, seekTo, playVideo, pauseVideo]);
 
+  const lastControl = useRef(0);
   const handleRemoteSync = useCallback(
     (msg: SyncMessage) => {
       if (!("id" in msg) || msg.id !== id) return;
-      if (msg.type === "load") {
+      if (msg.type === "youtube-state") {
+        if (Date.now() - lastControl.current < 1500 || dataConnection?.isLead || !msg.videoId || !Number.isFinite(msg.time) || !Number.isFinite(msg.at)) return;
+        const current = playbackStateRef.current;
+        if (videoRef.current && msg.at < current.at) return;
+        const position = msg.playing ? currentSyncedTime(msg.time, msg.at) : msg.time;
+        const changed = videoRef.current !== msg.videoId;
+        const drift = Math.abs(position - getCurrentTime());
+        if (!changed && current.playing === msg.playing && (drift < 1.5 || blockedRef.current)) return;
         applyingRef.current = true; sampleRef.current = null;
-        playbackStateRef.current = { time: 0, at: Date.now(), playing: true };
+        playbackStateRef.current = { time: msg.time, at: msg.at, playing: msg.playing };
+        setPosition(position); setPlaying(msg.playing);
+        onPlaybackChangeRef.current?.(playbackStateRef.current);
+        if (changed) {
+          videoRef.current = msg.videoId;
+          setInputValue(watchUrl(msg.videoId)); setHasVideo(true); onVideoChange?.(msg.videoId);
+          restorePlayback(msg.videoId, msg.time, msg.playing, msg.at);
+        } else {
+          seekTo(position);
+          if (msg.playing) playVideo(); else pauseVideo();
+        }
+      } else if (msg.type === "load") {
+        videoRef.current = msg.videoId;
+        applyingRef.current = true; sampleRef.current = null;
+        playbackStateRef.current = { time: 0, at: msg.at ?? Date.now(), playing: true };
         onPlaybackChangeRef.current?.(playbackStateRef.current);
         setPlaying(true); setPosition(0);
         setInputValue(watchUrl(msg.videoId)); setHasVideo(true);
-        loadVideo(msg.videoId); onVideoChange?.(msg.videoId);
+        restorePlayback(msg.videoId, 0, true, msg.at); onVideoChange?.(msg.videoId);
       } else if (msg.type === "play" || msg.type === "pause" || msg.type === "seek") {
         applyingRef.current = true; sampleRef.current = null;
         const playing = msg.type === "play" || (msg.type === "seek" && (msg.playing ?? playbackStateRef.current.playing));
@@ -211,7 +241,7 @@ export function YoutubeWidget({
         if (playing) playVideo(); else pauseVideo();
       }
     },
-    [id, loadVideo, onVideoChange, playVideo, pauseVideo, seekTo],
+    [id, dataConnection, getCurrentTime, restorePlayback, onVideoChange, playVideo, pauseVideo, seekTo],
   );
 
   const { sendSync } = useYouTubeSync({
@@ -222,6 +252,7 @@ export function YoutubeWidget({
   sendSyncRef.current = sendSync;
 
   const startVideo = (videoId: string) => {
+    videoRef.current = videoId;
     applyingRef.current = true; sampleRef.current = null;
     playbackStateRef.current = { time: 0, at: Date.now(), playing: true };
     onPlaybackChangeRef.current?.(playbackStateRef.current);
@@ -230,12 +261,14 @@ export function YoutubeWidget({
 
   const control = (time: number, nextPlaying: boolean, seeking = false) => {
     const at = Date.now();
+    lastControl.current = at;
     applyingRef.current = true; sampleRef.current = null;
     playbackStateRef.current = { time, at, playing: nextPlaying };
     setPlaying(nextPlaying); setPosition(time);
     onPlaybackChangeRef.current?.(playbackStateRef.current);
     // Publish the intent even when this device is still waiting for audio permission.
-    sendSync({ type: seeking ? "seek" : nextPlaying ? "play" : "pause", id, time, at, playing: nextPlaying });
+    if (seeking) sendSync({ type: "seek", id, time, at, playing: nextPlaying });
+    else sendSync({ type: nextPlaying ? "play" : "pause", id, time, at });
     seekTo(time);
     if (nextPlaying) playVideo(); else pauseVideo();
   };
@@ -253,7 +286,7 @@ export function YoutubeWidget({
     }
     startVideo(videoId);
     onVideoChange?.(videoId);
-    sendSync({ type: "load", id, videoId });
+    sendSync({ type: "load", id, videoId, at: playbackStateRef.current.at });
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
@@ -264,7 +297,7 @@ export function YoutubeWidget({
       setInputValue(text);
       startVideo(videoId);
       onVideoChange?.(videoId);
-      sendSync({ type: "load", id, videoId });
+      sendSync({ type: "load", id, videoId, at: playbackStateRef.current.at });
     }
   };
 
@@ -285,9 +318,6 @@ export function YoutubeWidget({
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {onToggleDock && (
-            <DockButton docked={docked} onToggle={onToggleDock} reserveMinimizeSlot={false} />
-          )}
           {onMinimize && <button onClick={onMinimize} className="no-drag flex h-5 w-4 items-center justify-center text-base leading-none text-zinc-400 hover:text-white" title="Minimise to dock" aria-label="Minimise to dock">_</button>}
           {onClose && (
             <button

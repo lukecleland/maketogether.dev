@@ -23,9 +23,11 @@ export interface PersistedRecording {
 
 export interface PersistedPanel {
   id: string;
-  type: "youtube" | "audio" | "browser" | "note" | "code" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
+  type: "youtube" | "audio" | "browser" | "note" | "code" | "document" | "recorder" | "image" | "daw" | "whiteboard" | "pdf";
   state: PanelState;
   dawTracks?: DawTrack[];
+  dawId?: string;
+  documentHtml?: string;
   whiteboard?: BoardContent;
   initialVideoId?: string;
   initialUrl?: string;

@@ -60,8 +60,16 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await expect(tablet.getByRole('button', { name: 'Play YouTube for everyone' })).toBeVisible();
     await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime())).toBeGreaterThan(65);
 
+    await tablet.evaluate(() => { window.testYoutube.time = 1; });
+    await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime()), { timeout: 8000 }).toBeGreaterThan(65);
+    await desktop.getByTitle('Add a document').click();
+    await desktop.getByLabel('Document text').fill('Shared draft');
+    await expect(phone.getByLabel('Document text')).toHaveText('Shared draft');
+    await desktop.getByLabel('Close document').click();
+
     await desktop.getByTitle('Add a shared multitrack DAW', { exact: true }).click();
-    await phone.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
+    await desktop.getByRole('button', { name: 'New Session', exact: true }).click();
+    await phone.getByRole('button', { name: 'Go to New Session', exact: true }).click();
     const daw = page => page.locator('[data-daw-root]');
     await daw(phone).getByRole('button', { name: 'Play', exact: true }).click();
     await expect(daw(desktop).getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
@@ -88,7 +96,7 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
       await phone.getByRole('button', { name: 'Open menu', exact: true }).click();
       expect((await phone.locator('.canvas-system-controls').boundingBox()).height).toBeLessThanOrEqual(34);
       if (viewport.width === 844) await phone.screenshot({ path: '/private/tmp/maketogether-compact-toolbar.png' });
-      await phone.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
+      await phone.getByRole('button', { name: 'Go to New Session', exact: true }).click();
       if (viewport.width === 844) await phone.screenshot({ path: '/private/tmp/maketogether-space-landscape.png' });
       await phone.getByRole('button', { name: 'Expand DAW', exact: true }).click();
       const expanded = phone.locator('[data-panel-expanded]');
@@ -115,16 +123,16 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
       if (viewport.width === 844) await phone.screenshot({ path: '/private/tmp/maketogether-landscape-youtube.png' });
       await phone.getByRole('button', { name: 'Back to canvas', exact: true }).click();
     }
-    await phone.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
+    await phone.getByRole('button', { name: 'Go to New Session', exact: true }).click();
     await phone.getByRole('button', { name: 'Expand DAW', exact: true }).click();
     await phone.screenshot({ path: '/private/tmp/maketogether-landscape-daw.png' });
     await phone.setViewportSize({ width: 390, height: 844 });
     await expect(phone.locator('[data-panel-expanded]')).toHaveCount(0);
     expect((await phone.locator('.session-header').boundingBox()).height).toBeLessThanOrEqual(38);
-    await phone.getByRole('button', { name: 'Actions for Make Music Together', exact: true }).click();
-    await expect(phone.getByRole('button', { name: 'Rename Make Music Together', exact: true })).toBeVisible();
-    await phone.getByRole('button', { name: 'Actions for Make Music Together', exact: true }).click();
-    await phone.getByRole('button', { name: 'Go to Make Music Together', exact: true }).click();
+    await phone.getByRole('button', { name: 'Actions for New Session', exact: true }).click();
+    await expect(phone.getByRole('button', { name: 'Rename New Session', exact: true })).toBeVisible();
+    await phone.getByRole('button', { name: 'Actions for New Session', exact: true }).click();
+    await phone.getByRole('button', { name: 'Go to New Session', exact: true }).click();
     await phone.getByRole('button', { name: 'Expand DAW', exact: true }).click();
     expect((await phone.locator('[data-daw-timeline]').boundingBox()).height).toBeGreaterThan(500);
     await phone.screenshot({ path: '/private/tmp/maketogether-space-portrait.png' });

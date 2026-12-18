@@ -8,6 +8,7 @@ export interface DawActivity {
   at: number;
   trackId?: string;
   countInEndsAt?: number;
+  takeEnded?: boolean;
   peaks?: { at: number; peak: number }[];
   notes?: {
     pitch: number;

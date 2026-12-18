@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DockButton } from "./Dock";
 import { useYouTubeSync, type SyncMessage } from "../hooks/useYouTubeSync";
 import type { RoomDataConnection } from "../hooks/usePeer";
 import type { PanelPlayback, RecordingClip } from "../types/panels";
@@ -19,8 +18,7 @@ interface ScreenRecorderWidgetProps {
   onStatusChange: (status: RecordingStatus) => void;
   transferProgress?: number;
   onClose?: () => void;
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   initialPlayback?: PanelPlayback;
   playbackRevision?: string;
   onPlaybackChange?: (playback: PanelPlayback) => void;
@@ -94,8 +92,7 @@ export function ScreenRecorderWidget({
   onStatusChange,
   transferProgress,
   onClose,
-  docked = false,
-  onToggleDock,
+
   initialPlayback,
   playbackRevision,
   onPlaybackChange,
@@ -325,7 +322,6 @@ export function ScreenRecorderWidget({
           {title}
         </div>
         <div className="flex items-center gap-1">
-          {onToggleDock && <DockButton docked={docked} onToggle={onToggleDock} />}
           {onClose && <button onClick={onClose} className="no-drag text-zinc-500 hover:text-red-400" aria-label="Close recorder">×</button>}
         </div>
       </div>

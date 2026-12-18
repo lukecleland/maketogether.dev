@@ -1,3 +1,6 @@
+import { DocumentWidget } from '../components/DocumentWidget';
+import { DawAutosave, DawSessions } from '../components/DawSessions';
+import type { DawProject } from '../utils/dawLibrary';
 import { RoomLock } from '../components/RoomLock';
 import { LiveSubtitles } from '../components/LiveSubtitles';
 import { useVisibleViewport } from '../hooks/useVisibleViewport';
@@ -234,6 +237,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		audioTheme: panel.audioTheme,
 		note: panel.note,
 		code: panel.code,
+		documentHtml: panel.documentHtml,
+		dawId: panel.dawId,
 		whiteboard: panel.whiteboard,
 		dawTracks: panel.dawTracks ? normaliseDawTracks(panel.dawTracks) : undefined,
 		playback: panel.playback,
@@ -254,6 +259,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// The "nobody here yet" nudge. Dismissing it is final for the session —
 	// being told twice how to invite someone is worse than not being told.
 	const [recorderStatuses, setRecorderStatuses] = useState<Record<string, RecordingStatus>>({});
+	const [dawDialog, setDawDialog] = useState<{ id?: string } | null>(null);
 	const [widgetMenuOpen, setWidgetMenuOpen] = useState(false);
 	const [mobileToolsTarget, setMobileToolsTarget] = useState<HTMLDivElement | null>(null);
 	const widgetMenuRef = useRef<HTMLDivElement>(null);
@@ -459,6 +465,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				audioTheme: panel.audioTheme,
 				note: panel.note,
 				code: panel.code,
+				documentHtml: panel.documentHtml,
+				dawId: panel.dawId,
 				whiteboard: panel.whiteboard,
 				dawTracks: panel.dawTracks ? normaliseDawTracks(panel.dawTracks) : undefined,
 				audioFileName: panel.type === 'audio' ? panel.initialFile?.name ?? panel.mediaFileName ?? savedRoom?.panels.find(saved => saved.id === panel.id)?.audioFileName : undefined,
@@ -623,6 +631,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			audioTheme: panel.audioTheme,
 			note: panel.note,
 			code: panel.code,
+			documentHtml: panel.documentHtml,
+			dawId: panel.dawId,
 			whiteboard: panel.whiteboard,
 			dawTracks: panel.dawTracks ? normaliseDawTracks(panel.dawTracks) : undefined,
 			playback: panel.playback,
@@ -662,6 +672,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			audioTheme: panel.audioTheme,
 			note: panel.note,
 			code: panel.code,
+			documentHtml: panel.documentHtml,
+			dawId: panel.dawId,
 			whiteboard: panel.whiteboard,
 			dawTracks: panel.dawTracks ? normaliseDawTracks(panel.dawTracks) : undefined,
 			playback: panel.playback,
@@ -927,8 +939,12 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			setDynamicPanels(prev => [...prev, { id: msg.id, type: 'code', state: denormalisePanel(msg.state), code: msg.code }]);
 		} else if (msg.type === 'code-update') {
 			setDynamicPanels(prev => prev.map(p => (p.id === msg.id ? { ...p, code: msg.code } : p)));
+		} else if (msg.type === 'spawn-document') {
+			setDynamicPanels(prev => prev.some(p => p.id === msg.id) ? prev : [...prev, { id: msg.id, type: 'document', state: denormalisePanel(msg.state), documentHtml: '' }]);
+		} else if (msg.type === 'document-update' && typeof msg.html === 'string') {
+			setDynamicPanels(prev => prev.map(p => p.id === msg.id && p.type === 'document' ? { ...p, documentHtml: msg.html } : p));
 		} else if (msg.type === 'spawn-daw') {
-			setDynamicPanels(prev => prev.some(p => p.id === msg.id) ? prev : [...prev, { id: msg.id, type: 'daw', state: denormalisePanel(msg.state), dawTracks: [], recordings: [] }]);
+			setDynamicPanels(prev => prev.some(p => p.id === msg.id) ? prev : [...prev, { id: msg.id, type: 'daw', state: denormalisePanel(msg.state), dawId: msg.dawId, dawTracks: [], recordings: [] }]);
 		} else if (msg.type === 'daw-track') {
 			setDynamicPanels(prev => prev.map(p => p.id === msg.id && p.type === 'daw' ? { ...p, dawTracks: mergeDawTrack(p.dawTracks, msg.track) } : p));
 		} else if (msg.type === 'spawn-recorder') {
@@ -1474,27 +1490,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		if (wbTool !== 'connector') setConnectorStartId(null);
 	}, [wbTool]);
 
-	// The video panels are permanent anchors — you can always get back to a
-	// face. Their chips carry no delete button, and this guard backs that up
-	// so no other path (panel bookmark, double-click) can un-dock one either.
-	const isParticipantId = (id: string) =>
-		id === 'local' || id === 'remote' || peerIdFromPanelId(id) !== null;
-
-	// Tagging is shared; untagging is not. Removing a chip clears it from your
-	// own bar only — nobody gets to delete a bookmark out of the other's UI.
-	const toggleDock = (id: string) => {
-		// The send stays outside the state updater — StrictMode invokes updaters
-		// twice, which would tag the peer twice.
-		if (dockedIds.includes(id)) {
-			if (isParticipantId(id)) return;
-			acknowledgePulse(id);
-			setDockedIds(prev => prev.filter(d => d !== id));
-			return;
-		}
-		sendSync({ type: 'dock-tag', id, ...(customLabels[id] ? { label: customLabels[id] } : {}) });
-		setDockedIds(prev => (prev.includes(id) ? prev : [...prev, id]));
-	};
-
 	const removeDockEntry = (id: string) => {
 		if (minimizedIds.includes(id)) return;
 		if (positionTags.some(tag => tag.id === id)) {
@@ -1503,7 +1498,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			sendSync({ type: 'position-tag-remove', id });
 			return;
 		}
-		toggleDock(id);
 	};
 
 	const dockElementFor = (id: string) => document.querySelector<HTMLElement>(`[data-dock-entry="${CSS.escape(id)}"]`);
@@ -1623,7 +1617,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			note: 420,
 			browser: 760,
 			whiteboard: 800,
-			code: 640,
+			code: 640, document: 720,
 			recorder: 720,
 			daw: 900,
 			image: 680,
@@ -1708,14 +1702,15 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			const firstLine = text.split('\n')[0].trim();
 			if (kind === 'text' && firstLine) return firstLine.slice(0, 40);
 		}
-		const base = panel.type === 'pdf' ? 'PDF' : panel.type === 'whiteboard' ? 'Whiteboard' : panel.type === 'daw' ? 'Make Music Together' : panel.type === 'youtube' ? 'YouTube' : panel.type === 'note' ? 'Note' : panel.type === 'browser' ? 'Browser' : panel.type === 'code' ? 'Code' : panel.type === 'recorder' ? 'Recorder' : panel.type === 'image' ? 'Image' : 'Audio';
+		if (panel.type === 'daw') return 'New Session';
+		const base = panel.type === 'document' ? 'Document' : panel.type === 'pdf' ? 'PDF' : panel.type === 'whiteboard' ? 'Whiteboard' : panel.type === 'youtube' ? 'YouTube' : panel.type === 'note' ? 'Note' : panel.type === 'browser' ? 'Browser' : panel.type === 'code' ? 'Code' : panel.type === 'recorder' ? 'Recorder' : panel.type === 'image' ? 'Image' : 'Audio';
 		const sameType = dynamicPanels.filter(p => p.type === panel.type);
 		if (sameType.length < 2) return base;
 		return `${base} ${sameType.findIndex(p => p.id === panel.id) + 1}`;
 	};
 
 	// Label precedence: user-set name → derived from content → typed fallback
-	const dockEntries: DockEntry[] = dockedIds.flatMap((id): DockEntry[] => {
+	const dockEntries: DockEntry[] = [...new Set([...dockedIds, "local", ...remoteStreams.map(remote => remotePanelId(remote.peerId)), ...dynamicPanels.map(panel => panel.id)])].flatMap((id): DockEntry[] => {
 		const custom = customLabels[id];
 		const pulsing = pulsingIds.includes(id);
 		const minimized = minimizedIds.includes(id);
@@ -1816,45 +1811,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		});
 	};
 
-	/**
-	 * Zoomed far enough out that panel headers are too small to hit.
-	 *
-	 * At 30% a header bar is about 8px tall on screen — visible, but not
-	 * something you can reliably click, which leaves anything untagged
-	 * effectively unreachable until you zoom back in and hunt for it.
-	 */
-	const zoomedOut = canvas.scale < 0.45;
-
-	/**
-	 * A tag handle that stays the same size on screen however far out you are.
-	 *
-	 * Counter-scaling by the canvas scale is what keeps it legible: everything
-	 * inside the canvas shrinks with the zoom, so a handle that didn't fight
-	 * back would be exactly as unclickable as the header it stands in for.
-	 * Only shown for things that aren't tagged yet — once it's in the dock, the
-	 * chip is the way back to it.
-	 */
-	const zoomTagHandle = (id: string, label: string) =>
-		zoomedOut && !dockedIds.includes(id) ? (
-			<button
-				onClick={e => {
-					e.stopPropagation();
-					toggleDock(id);
-				}}
-				title={`Tag ${label}`}
-				aria-label={`Tag ${label}`}
-				className="zoom-tag-handle absolute top-0 left-0 z-30 flex items-center gap-1 rounded-md bg-brand-600/95 hover:bg-brand-500 text-white text-[11px] font-medium px-1.5 py-1 shadow-lg pointer-events-auto"
-				style={{
-					transform: `scale(${1 / canvas.scale})`,
-					transformOrigin: 'top left'
-				}}>
-				<svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
-					<path d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-4-7 4V5z" />
-				</svg>
-				<span className="max-w-[7rem] truncate">{label}</span>
-			</button>
-		) : null;
-
 	// Compute spatial volume (0–1) for an audio panel.
 	//
 	// Two factors multiplied together:
@@ -1898,10 +1854,10 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// Spawn a new dynamic panel at the given screen position (screen coords → world coords).
 	// Pass fromRemote=true when applying a remote-initiated spawn (skips sync to avoid loops).
 	const spawnPanel = (
-		type: 'youtube' | 'audio' | 'browser' | 'note' | 'code' | 'recorder' | 'image' | 'daw' | 'whiteboard' | 'pdf',
+		type: 'youtube' | 'audio' | 'browser' | 'note' | 'code' | 'document' | 'recorder' | 'image' | 'daw' | 'whiteboard' | 'pdf',
 		screenX: number,
 		screenY: number,
-		extra?: { initialVideoId?: string; initialFile?: File; initialUrl?: string; note?: NoteContent; code?: CodeContent; dimensions?: { width: number; height: number } },
+		extra?: { project?: DawProject; initialVideoId?: string; initialFile?: File; initialUrl?: string; note?: NoteContent; code?: CodeContent; dimensions?: { width: number; height: number } },
 		remoteId?: string
 	) => {
 		if (type === 'browser' && !BROWSER_ENABLED) return;
@@ -1909,14 +1865,17 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		const imageRatio = extra?.dimensions ? extra.dimensions.width / extra.dimensions.height : 4 / 3;
 		const imageWidth = imageRatio >= 1 ? 520 : Math.max(240, 420 * imageRatio);
 		const imageHeight = (imageRatio >= 1 ? Math.max(180, 520 / imageRatio) : 420) + 32;
-		const w = type === 'audio' ? 360 : type === 'pdf' ? 560 : type === 'whiteboard' ? 720 : type === 'daw' ? 900 : type === 'image' ? imageWidth : type === 'browser' ? 560 : type === 'recorder' ? 600 : type === 'code' ? 520 : type === 'youtube' ? 320 : type === 'note' ? 300 : 300;
-		const h = type === 'audio' ? 220 : type === 'pdf' ? 720 : type === 'whiteboard' ? 540 : type === 'daw' ? 480 : type === 'image' ? imageHeight : type === 'browser' ? 420 : type === 'recorder' ? 480 : type === 'code' ? 380 : type === 'youtube' ? 260 : type === 'note' ? 300 : 360;
+		const w = type === 'document' ? 620 : type === 'audio' ? 360 : type === 'pdf' ? 560 : type === 'whiteboard' ? 720 : type === 'daw' ? 900 : type === 'image' ? imageWidth : type === 'browser' ? 560 : type === 'recorder' ? 600 : type === 'code' ? 520 : type === 'youtube' ? 320 : type === 'note' ? 300 : 300;
+		const h = type === 'document' ? 520 : type === 'audio' ? 220 : type === 'pdf' ? 720 : type === 'whiteboard' ? 540 : type === 'daw' ? 480 : type === 'image' ? imageHeight : type === 'browser' ? 420 : type === 'recorder' ? 480 : type === 'code' ? 380 : type === 'youtube' ? 260 : type === 'note' ? 300 : 360;
 		const worldX = (screenX - tx) / scale - w / 2;
 		const worldY = (screenY - ty) / scale - h / 2;
 		const nextZ = ++topZRef.current;
 		const id = remoteId ?? crypto.randomUUID();
 		const state: PanelState = { x: worldX, y: worldY, width: w, height: h, z: nextZ };
+		const project = extra?.project;
+		const dawId = project?.room === roomCode ? project.id : id;
 		const panelExtra: Partial<DynamicPanel> = {
+			...(type === 'daw' ? { dawId, dawTracks: project?.tracks ?? [], recordings: project?.recordings ?? [] } : {}),
 			initialVideoId: extra?.initialVideoId,
 			initialFile: extra?.initialFile,
 			initialUrl: extra?.initialUrl,
@@ -1951,7 +1910,14 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			} else if (type === 'code') {
 				sendSync({ type: 'spawn-code', id, state: normalisePanel(state), code: extra?.code ?? { text: '', language: 'text' } });
 			} else if (type === 'daw') {
-				sendSync({ type: 'spawn-daw', id, state: normalisePanel(state) });
+				sendSync({ type: 'spawn-daw', id, dawId, state: normalisePanel(state) });
+				if (project) {
+					renameDockEntry(id, project.name);
+					for (const track of project.tracks) sendSync({ type: 'daw-track', id, track });
+					for (const clip of project.recordings) sendFileTo(id, clip.file, clip.id);
+				}
+			} else if (type === 'document') {
+				sendSync({ type: 'spawn-document', id, state: normalisePanel(state) });
 			} else if (type === 'recorder') {
 				sendSync({ type: 'spawn-recorder', id, state: normalisePanel(state) });
 			} else if (type === 'image' || type === 'pdf') {
@@ -2150,7 +2116,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// Wheel → zoom toward cursor (non-passive so we can preventDefault)
 	useEffect(() => {
 		const onWheel = (e: WheelEvent) => {
-			if (overviewOpenRef.current) return;
+			if ((e.ctrlKey || e.metaKey) && e.target instanceof Element && e.target.closest('[data-daw-root]')) e.preventDefault();
+			if (overviewOpenRef.current || (e.target instanceof Element && e.target.closest('[data-daw-root], [data-document], dialog, .subtitle-settings'))) return;
 			e.preventDefault();
 			const factor = e.deltaY < 0 ? 1.04 : 1 / 1.04;
 			setCanvas(prev => {
@@ -2174,7 +2141,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 
 		let panTouch: { id: number; x: number; y: number } | null = null;
 		const onTouchStart = (e: TouchEvent) => {
-			if (overviewOpenRef.current) return;
+			if (overviewOpenRef.current || (e.target instanceof Element && e.target.closest('[data-daw-root], [data-document]'))) return;
 			if (e.touches.length === 1 && wbTool === 'pointer' && e.target instanceof HTMLCanvasElement) {
 				const touch = e.touches[0];
 				panTouch = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
@@ -2194,7 +2161,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		};
 
 		const onTouchMove = (e: TouchEvent) => {
-			if (overviewOpenRef.current) return;
+			if (overviewOpenRef.current || (e.target instanceof Element && e.target.closest('[data-daw-root], [data-document]'))) return;
 			if (e.touches.length === 1 && panTouch) {
 				const touch = e.touches[0];
 				if (touch.identifier !== panTouch.id) return;
@@ -2393,8 +2360,16 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				</div>
 	);
 
-	return (
+	// Keep the workspace inert while negotiating admission, including on reload.
+	const checkingAccess = !isHost && !access.owner && status !== 'connected';
+	return <>
+		{checkingAccess && <div className="fixed inset-0 z-[9999] grid place-items-center bg-zinc-950 text-zinc-300">
+			<div className="text-center"><p>{error || 'Checking room access…'}</p><a className="text-brand-300 underline" href="/">Leave</a></div>
+		</div>}
 		<div
+			hidden={checkingAccess}
+			inert={checkingAccess}
+			aria-hidden={checkingAccess}
 			className="session-screen relative w-full h-full overflow-hidden select-none"
 			ref={containerRef}
 			style={{
@@ -2490,7 +2465,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					paddingBottom: '0.5rem'
 				}}>
 				<div className="flex items-center gap-2 sm:gap-3 min-w-0">
-					<RoomLock access={access} />
 					<div className="flex min-w-0 items-center gap-1.5">
 						<BrandMark className="h-5 w-5" />
 						<span className="brand-wordmark text-white font-semibold text-sm sm:text-base tracking-tight truncate">maketogether</span>
@@ -2551,6 +2525,10 @@ export function Session({ roomCode, isHost }: SessionProps) {
 						</svg>
 						<span>Note</span>
 					</button>
+					<button onClick={() => spawnPanel('document', window.innerWidth / 2, window.innerHeight / 2)} title="Add a document"
+						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-left text-xs font-medium text-brand-300 hover:bg-zinc-700">
+						<span aria-hidden="true" className="justify-self-center">¶</span><span>Document</span>
+					</button>
 					<button
 						onClick={() => spawnPanel('code', window.innerWidth / 2, window.innerHeight / 2, { code: { text: '', language: 'text' } })}
 						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
@@ -2575,7 +2553,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 						<span>YouTube</span>
 					</button>
 					<button
-						onClick={() => spawnPanel('daw', window.innerWidth / 2, window.innerHeight / 2)}
+						onClick={() => setDawDialog({})}
 						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-emerald-300 text-xs font-medium px-3 py-2 rounded-lg"
 						title="Add a shared multitrack DAW">
 						<span aria-hidden="true">♫</span><span>DAW</span>
@@ -2621,6 +2599,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
                             <button onClick={() => { void exportRoomBundle(); setWidgetMenuOpen(false); }} className="mobile-room-action sm:hidden w-full rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800">Export room bundle</button>
                             <button onClick={() => { roomBundleInputRef.current?.click(); setWidgetMenuOpen(false); }} className="mobile-room-action sm:hidden w-full rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800">Import room bundle</button>
 							<button onClick={() => { spawnPanel('recorder', window.innerWidth / 2, window.innerHeight / 2); setWidgetMenuOpen(false); }} className="w-full rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800">Record canvas</button>
+							<button onClick={() => { spawnPanel('document', window.innerWidth / 2, window.innerHeight / 2); setWidgetMenuOpen(false); }} className="w-full rounded-lg px-2.5 py-2 text-left text-xs text-brand-300 hover:bg-zinc-800">Document</button>
 							<button onClick={() => { spawnPanel('whiteboard', window.innerWidth / 2, window.innerHeight / 2); setWidgetMenuOpen(false); }} className="w-full rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800">Whiteboard</button>
 							<button disabled={!screenShare.supported || screenShare.busy || !localStream} aria-pressed={screenShare.sharing}
 								onClick={() => { void screenShare.toggle(); setWidgetMenuOpen(false); }}
@@ -2669,7 +2648,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 							</button>
 							<button
 								onClick={() => {
-									spawnPanel('daw', window.innerWidth / 2, window.innerHeight / 2);
+									setDawDialog({});
 									setWidgetMenuOpen(false);
 								}}
 								className="w-full text-left px-2.5 py-2 text-xs text-emerald-300 rounded-lg hover:bg-zinc-800 transition-colors">
@@ -2719,6 +2698,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				    room holds four, so a guest may well be the one who wants to
 				    pull in the fourth. */}
 				<SummonButton roomCode={roomCode} />
+				<RoomLock access={access} />
 				</div>
 			</div>
 
@@ -2971,11 +2951,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					)
 				)}
 				{localStream && (
-					<DraggablePanel panelId="local" minimized={minimizedIds.includes('local')} onMinimize={() => minimizePanel('local')} minimizeControlHandled state={fixedPanels.local} {...makePanelHandlers('local')} onToggleDock={() => toggleDock('local')} minWidth={200} minHeight={120} scale={canvas.scale} className="z-10">
-						{zoomTagHandle('local', 'You')}
-						{/* No onToggleDock: participants are permanently docked, so a
-						    bookmark toggle here would be a button that does nothing */}
-						<VideoPanel stream={screenShare.sharing ? screenShare.preview : localStream} label={screenShare.sharing ? "Your screen" : customLabels.local ?? 'You'} muted docked={dockedIds.includes('local')} localControls microphoneEnabled={microphoneEnabled} cameraEnabled={cameraEnabled} onToggleMicrophone={toggleMicrophone} cameraDisabled={screenShare.sharing || screenShare.busy} onToggleCamera={() => void toggleCamera()} onMinimize={() => minimizePanel('local')} />
+					<DraggablePanel panelId="local" minimized={minimizedIds.includes('local')} onMinimize={() => minimizePanel('local')} minimizeControlHandled state={fixedPanels.local} {...makePanelHandlers('local')} minWidth={200} minHeight={120} scale={canvas.scale} className="z-10">
+						<VideoPanel stream={screenShare.sharing ? screenShare.preview : localStream} label={screenShare.sharing ? "Your screen" : customLabels.local ?? 'You'} muted localControls microphoneEnabled={microphoneEnabled} cameraEnabled={cameraEnabled} onToggleMicrophone={toggleMicrophone} cameraDisabled={screenShare.sharing || screenShare.busy} onToggleCamera={() => void toggleCamera()} onMinimize={() => minimizePanel('local')} />
 					</DraggablePanel>
 				)}
 
@@ -3000,16 +2977,13 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								setRemotePanelStates(prev => ({ ...prev, [peerId]: next }));
 								sendPanelUpdate(panelId, next);
 							}}
-							onToggleDock={() => toggleDock(panelId)}
 							minWidth={200}
 							minHeight={120}
 							scale={canvas.scale}
 							className="z-10">
-							{zoomTagHandle(panelId, label)}
 							<VideoPanel
 								stream={stream}
 								label={customLabels[panelId] ?? label}
-								docked={dockedIds.includes(panelId)}
 								onMinimize={() => minimizePanel(panelId)}
 							/>
 						</DraggablePanel>
@@ -3023,31 +2997,34 @@ export function Session({ roomCode, isHost }: SessionProps) {
 						minimized={minimizedIds.includes(panel.id)}
 						onMinimize={() => minimizePanel(panel.id)}
 						landscapeLabel={panel.type === 'daw' ? 'DAW' : panel.type === 'youtube' ? 'YouTube' : panel.type === 'browser' ? 'Browser' : undefined}
-						minimizeControlHandled={panel.type === 'whiteboard' || panel.type === 'youtube' || panel.type === 'code' || panel.type === 'daw'}
+						minimizeControlHandled={panel.type === 'document' || panel.type === 'whiteboard' || panel.type === 'youtube' || panel.type === 'code' || panel.type === 'daw'}
 						state={panel.state}
 						excludeFromRecording={panel.type === 'recorder'}
 						{...makeDynamicPanelHandlers(panel.id)}
-						onToggleDock={() => toggleDock(panel.id)}
 						minWidth={panel.type === 'pdf' ? 300 : panel.type === 'whiteboard' ? 360 : panel.type === 'daw' ? 520 : panel.type === 'browser' ? 360 : panel.type === 'recorder' ? 420 : panel.type === 'code' ? 380 : panel.type === 'youtube' ? 280 : panel.type === 'image' ? 180 : 260}
-						minHeight={panel.type === 'pdf' ? 300 : panel.type === 'whiteboard' ? 280 : panel.type === 'daw' ? 320 : panel.type === 'browser' ? 240 : panel.type === 'audio' ? (panel.audioTheme && panel.audioTheme !== 'digital' ? 340 : 200) : panel.type === 'image' ? 140 : 60}
+						minHeight={panel.type === 'document' ? 220 : panel.type === 'pdf' ? 300 : panel.type === 'whiteboard' ? 280 : panel.type === 'daw' ? 320 : panel.type === 'browser' ? 240 : panel.type === 'audio' ? (panel.audioTheme && panel.audioTheme !== 'digital' ? 340 : 200) : panel.type === 'image' ? 140 : 60}
 						scale={canvas.scale}>
-						{zoomTagHandle(panel.id, panelLabels[panel.id] ?? fallbackLabel(panel))}
-						{panel.type === 'whiteboard' ? (
+						{panel.type === 'document' ? (
+							<DocumentWidget title={customLabels[panel.id] ?? fallbackLabel(panel)} html={panel.documentHtml ?? ''}
+								minimize={() => minimizePanel(panel.id)} close={() => removePanel(panel.id)}
+								change={html => {
+									updateDynamicPanel(panel.id, { documentHtml: html });
+									sendSync({ type: 'document-update', id: panel.id, html });
+								}} />
+						) : panel.type === 'whiteboard' ? (
 							<WhiteboardWidget content={panel.whiteboard} title={customLabels[panel.id] ?? fallbackLabel(panel)}
 								onChange={change => {
 									setDynamicPanels(previous => previous.map(item => item.id === panel.id ? { ...item, whiteboard: changeBoard(item.whiteboard, change) } : item));
 									sendSync({ type: 'whiteboard-change', id: panel.id, change });
 								}}
 								onClose={() => removePanel(panel.id)} onMinimize={() => minimizePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)} onToggleDock={() => toggleDock(panel.id)} />
+								 />
 						) : panel.type === 'note' ? (
 							<StickyNote
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
 								note={panel.note ?? defaultNoteContent()}
 								onChange={next => updateNote(panel.id, next)}
 								onClose={() => removePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 							/>
 						) : panel.type === 'code' ? (
 								<CodeWidget
@@ -3056,8 +3033,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								code={panel.code ?? { text: '', language: 'text' }}
 								onChange={next => updateCode(panel.id, next)}
 								onClose={() => removePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 							/>
 						) : panel.type === 'youtube' ? (
 							<YoutubeWidget
@@ -3072,12 +3047,13 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								onVideoChange={videoId => updateDynamicPanel(panel.id, { initialVideoId: videoId })}
 								onClose={() => removePanel(panel.id)}
 								spatialVolume={spatialVolumeForPanel(panel.state)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 								onTitleChange={title => setPanelLabels(prev => ({ ...prev, [panel.id]: title }))}
 							/>
 						) : panel.type === 'daw' ? (
+							<>
+							<DawAutosave room={roomCode} panel={panel} name={customLabels[panel.id] ?? 'New Session'} />
 							<DawWidget
+								onSave={() => setDawDialog({ id: panel.id })}
 								id={panel.id}
 								dataConnection={dataConnection}
 								minimized={minimizedIds.includes(panel.id)}
@@ -3095,8 +3071,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								transferProgress={transferProgress[panel.id]}
 								onClose={() => removePanel(panel.id)}
 								onMinimize={() => minimizePanel(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 							/>
+						</>
 						) : panel.type === 'recorder' ? (
 							<ScreenRecorderWidget
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
@@ -3114,12 +3090,10 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								onStatusChange={status => setRecorderStatuses(prev => ({ ...prev, [panel.id]: status }))}
 								transferProgress={transferProgress[panel.id]}
 								onClose={() => removePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 							/>
 						) : panel.type === 'pdf' ? (
 							<PdfWidget file={panel.initialFile} title={customLabels[panel.id] ?? panel.initialFile?.name ?? panel.mediaFileName ?? 'PDF'} page={panel.pdfPage}
-								transferProgress={transferProgress[panel.id]} onClose={() => removePanel(panel.id)} docked={dockedIds.includes(panel.id)} onToggleDock={() => toggleDock(panel.id)}
+								transferProgress={transferProgress[panel.id]} onClose={() => removePanel(panel.id)}
 								onRestore={file => { void addPdf(file, 0, 0, panel.id); }}
 								onPageChange={page => { updateDynamicPanel(panel.id, { pdfPage: page }); sendSync({ type: 'pdf-page', id: panel.id, page }); }} />
 						) : panel.type === 'image' ? (
@@ -3128,8 +3102,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? panel.initialFile?.name ?? fallbackLabel(panel)}
 								transferProgress={transferProgress[panel.id]}
 								onClose={() => removePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 							/>
 						) : panel.type === 'audio' ? (
 							<AudioPlayer
@@ -3149,8 +3121,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								onPlaybackChange={playback => updatePanelPlayback(panel.id, playback)}
 								onClose={() => removePanel(panel.id)}
 								spatialVolume={spatialVolumeForPanel(panel.state)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 								onTrackChange={name => setPanelLabels(prev => ({ ...prev, [panel.id]: name }))}
 								transferProgress={transferProgress[panel.id]}
 								onFileChosen={file => {
@@ -3165,8 +3135,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
 								initialUrl={panel.initialUrl}
 								onClose={() => removePanel(panel.id)}
-								docked={dockedIds.includes(panel.id)}
-								onToggleDock={() => toggleDock(panel.id)}
 								onUrlChange={url => {
 									updateDynamicPanel(panel.id, { initialUrl: url, browserScroll: undefined });
 									setPanelLabels(previous => ({ ...previous, [panel.id]: new URL(url).hostname }));
@@ -3190,9 +3158,18 @@ export function Session({ roomCode, isHost }: SessionProps) {
 
 			</PanelOverviewContext.Provider>
 			<LiveSubtitles connection={dataConnection} microphoneEnabled={microphoneEnabled} labels={customLabels} participants={remoteStreams} />
+			{dawDialog && <DawSessions room={roomCode} name={dawDialog.id ? customLabels[dawDialog.id] ?? 'New Session' : undefined}
+				close={() => setDawDialog(null)}
+				onName={name => { if (dawDialog.id) renameDockEntry(dawDialog.id, name); setDawDialog(null); }}
+				open={project => {
+					setDawDialog(null);
+					const existing = project?.room === roomCode && dynamicPanels.find(p => p.type === 'daw' && (p.dawId ?? p.id) === project.id);
+					if (existing) jumpToPanel(existing.id);
+					else spawnPanel('daw', window.innerWidth / 2, window.innerHeight / 2, { project });
+				}} />}
 			<CanvasSystemControls overview={overviewOpen} onFit={fitScreen} onShowAll={() => setOverviewOpen(open => !open)} />
 			{/* Dock — fixed overlay above the canvas; shortcuts back to docked panels */}
 			<Dock entries={dockEntries} onJump={jumpToPanel} onRemove={removeDockEntry} onRename={renameDockEntry} onPing={pingDockEntry} onParticipantDoubleClick={handleParticipantDoubleClick} />
 		</div>
-	);
+	</>;
 }

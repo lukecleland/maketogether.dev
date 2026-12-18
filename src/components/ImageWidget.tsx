@@ -1,16 +1,14 @@
 import { useEffect, useMemo } from "react";
-import { DockButton } from "./Dock";
 
 interface ImageWidgetProps {
   file?: File;
   title: string;
   transferProgress?: number;
   onClose: () => void;
-  docked: boolean;
-  onToggleDock: () => void;
+
 }
 
-export function ImageWidget({ file, title, transferProgress, onClose, docked, onToggleDock }: ImageWidgetProps) {
+export function ImageWidget({ file, title, transferProgress, onClose }: ImageWidgetProps) {
   const imageUrl = useMemo(() => file ? URL.createObjectURL(file) : null, [file]);
   useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
 
@@ -19,7 +17,6 @@ export function ImageWidget({ file, title, transferProgress, onClose, docked, on
       <div className="drag-handle flex shrink-0 cursor-grab items-center justify-between bg-zinc-900 px-2 py-1.5 text-zinc-300 active:cursor-grabbing">
         <span className="max-w-[70%] truncate text-xs font-semibold">{title}</span>
         <div className="flex items-center gap-1">
-          <DockButton docked={docked} onToggle={onToggleDock} />
           <button className="no-drag px-1 text-zinc-400 hover:text-white" onClick={onClose} aria-label="Close image">×</button>
         </div>
       </div>

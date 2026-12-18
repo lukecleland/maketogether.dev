@@ -1,7 +1,6 @@
 import { flushSync } from 'react-dom';
 import { useRef, useState } from 'react';
 import { BROWSER_ENABLED } from '../utils/features';
-import { DockButton } from './Dock';
 import { normaliseBrowserUrl } from '../utils/browserUrl';
 import { useSharedBrowser } from '../hooks/useSharedBrowser';
 
@@ -10,8 +9,7 @@ interface BrowserProps {
   panelId: string;
   initialUrl?: string;
   onClose?: () => void;
-  docked?: boolean;
-  onToggleDock?: () => void;
+
   onUrlChange: (url: string) => void;
   title?: string;
 }
@@ -20,7 +18,6 @@ export function BrowserWidget(props: BrowserProps) {
     <div className="drag-handle flex shrink-0 cursor-grab items-center justify-between gap-2 bg-zinc-800 px-2 py-1.5">
       <span className="truncate text-xs font-semibold text-sky-300">{props.title ?? 'Shared browser'}</span>
       <div className="flex items-center gap-1">
-        {props.onToggleDock && <DockButton docked={props.docked ?? false} onToggle={props.onToggleDock} />}
         {props.onClose && <button onClick={props.onClose} aria-label="Close browser" className="px-2 text-zinc-400 hover:text-red-400">×</button>}
       </div>
     </div>
