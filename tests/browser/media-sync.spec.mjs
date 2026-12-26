@@ -26,6 +26,11 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
         playVideo() { if (window.blockPlayback) { this.options.events.onAutoplayBlocked(); return; } this.time = this.getCurrentTime(); this.at = Date.now(); this.state = 1; this.emit(1); }
         pauseVideo() { this.time = this.getCurrentTime(); this.state = 2; this.emit(2); }
         seekTo(time) { this.time = time; this.at = Date.now(); }
+        captions = true; // Simulate a saved YouTube preference.
+        unloadModule(name) { if (name === 'captions') this.captions = false; }
+        loadModule(name) { if (name === 'captions') this.options.events.onApiChange({ target: this }); }
+        getOption() { return [{ languageCode: 'fr' }]; }
+        setOption(name, option, track) { if (name === 'captions' && option === 'track') this.captions = track.languageCode || false; }
         setVolume(value) { this.volume = value; }
         destroy() {}
       } };
@@ -84,6 +89,18 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await bar.getByLabel('Play YouTube for everyone').click();
     await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
     await expect(poster).toHaveCount(0);
+    const cc = bar.getByRole('button', { name: 'Closed captions on this device' });
+    const captionState = () => desktop.evaluate(() => window.testYoutube.captions);
+    expect(await desktop.evaluate(() => window.testYoutube.options.playerVars.cc_load_policy)).toBe(0);
+    await expect.poll(captionState).toBe(false);
+    await expect(cc).toHaveAttribute('aria-pressed', 'false');
+    await cc.click();
+    await expect.poll(captionState).toBe('fr');
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
+    expect(await phone.evaluate(() => window.testYoutube.captions)).toBe(true);
+    await cc.click();
+    await expect.poll(captionState).toBe(false);
+    expect(await desktop.evaluate(() => window.testYoutube.getPlayerState())).toBe(1);
     await bar.getByLabel('Pause YouTube for everyone').click();
     await expect(poster).toHaveCount(0);
     await expect(phone.getByLabel('Play YouTube for everyone')).toBeVisible();
