@@ -82,6 +82,7 @@ export function YoutubeWidget({
   onVideoChange,
   title = "Make Together",
 }: YoutubeWidgetProps) {
+  const [posterId, setPosterId] = useState(initialVideoId);
   const [hasVideo, setHasVideo] = useState(false);
   const [inputValue, setInputValue] = useState(() =>
     initialVideoId ? watchUrl(initialVideoId) : "",
@@ -123,6 +124,10 @@ export function YoutubeWidget({
 
       const intent = playbackStateRef.current;
       const time = getCurrentTime();
+      // YouTube draws a center button on its cue screen even with controls=0.
+      // Keep real paused frames once this iframe has started playing.
+      if (state === 1) setPosterId(undefined);
+      if (state === 5 || state === 0 || state === -1) setPosterId(videoRef.current);
       if (state === 1) { blockedRef.current = false; setBlocked(false); }
       if (applyingRef.current && state !== 0) {
         const expected = intent.playing ? currentSyncedTime(intent.time, intent.at) : intent.time;
@@ -158,6 +163,7 @@ export function YoutubeWidget({
   useEffect(() => {
     if (previousBackground.current === background) return;
     previousBackground.current = background;
+    setPosterId(videoRef.current);
     if (!videoRef.current) return;
     const { time, playing, at } = playbackStateRef.current;
     applyingRef.current = true;
@@ -176,6 +182,7 @@ export function YoutubeWidget({
       setHasVideo(true);
       applyingRef.current = true;
       videoRef.current = initialVideoId;
+      setPosterId(initialVideoId);
       if (initialPlayback) {
         setPlaying(initialPlayback.playing); setPosition(initialPlayback.time);
         playbackStateRef.current = { ...initialPlayback, at: initialPlayback.at ?? Date.now() };
@@ -249,6 +256,7 @@ export function YoutubeWidget({
         onPlaybackChangeRef.current?.(playbackStateRef.current);
         if (changed) {
           videoRef.current = msg.videoId;
+          setPosterId(msg.videoId);
           setInputValue(watchUrl(msg.videoId)); setHasVideo(true); onVideoChange?.(msg.videoId);
           restorePlayback(msg.videoId, msg.time, msg.playing, msg.at);
         } else {
@@ -257,6 +265,7 @@ export function YoutubeWidget({
         }
       } else if (msg.type === "load") {
         videoRef.current = msg.videoId;
+        setPosterId(msg.videoId);
         applyingRef.current = true; sampleRef.current = null;
         playbackStateRef.current = { time: 0, at: msg.at ?? Date.now(), playing: true };
         onPlaybackChangeRef.current?.(playbackStateRef.current);
@@ -285,6 +294,7 @@ export function YoutubeWidget({
 
   const startVideo = (videoId: string) => {
     videoRef.current = videoId;
+    setPosterId(videoId);
     applyingRef.current = true; sampleRef.current = null;
     playbackStateRef.current = { time: 0, at: Date.now(), playing: true };
     onPlaybackChangeRef.current?.(playbackStateRef.current);
@@ -363,6 +373,7 @@ export function YoutubeWidget({
         </button>}
       </div>;
 
+  const poster = background && hasVideo && posterId;
   return (
     <div className="group flex flex-col h-full bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden">
       {/* Header / drag handle */}
@@ -462,8 +473,13 @@ export function YoutubeWidget({
           {/* The container remains stable across player changes. */}
           <div
             ref={playerContainerRef}
+            style={poster ? { visibility: "hidden" } : undefined}
             className={`absolute inset-0 h-full w-full ${!hasVideo ? "hidden" : ""}`}
           />
+          {poster && (
+            <div aria-hidden="true" className="youtube-background-poster absolute inset-0 bg-black bg-cover bg-center"
+              style={{ backgroundImage: `url("https://i.ytimg.com/vi/${encodeURIComponent(poster)}/maxresdefault.jpg"), url("https://i.ytimg.com/vi/${encodeURIComponent(poster)}/hqdefault.jpg")` }} />
+          )}
         </div>
       {hasVideo && (backgroundHost ? createPortal(
         <div data-canvas-chrome role="group" aria-label="YouTube background controls"

@@ -69,6 +69,10 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await expect.poll(nativeControls).toBe(0);
     await expect.poll(() => desktop.evaluate(() => window.testYoutube.getCurrentTime())).toBeCloseTo(beforeBackground, 1);
     const background = desktop.locator('[data-video-background]');
+    const poster = background.locator('.youtube-background-poster');
+    await expect(poster).toBeVisible();
+    await expect(poster).toHaveCSS('background-image', /M7lc1UVf-VE/);
+    await expect(poster.locator('xpath=preceding-sibling::div[1]')).toBeHidden();
     await expect(phone.locator('[data-video-background]')).toHaveCount(0);
     await desktop.mouse.move(400, 400);
     await desktop.mouse.wheel(0, -120);
@@ -79,7 +83,9 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     const bar = desktop.getByRole('group', { name: 'YouTube background controls' });
     await bar.getByLabel('Play YouTube for everyone').click();
     await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
+    await expect(poster).toHaveCount(0);
     await bar.getByLabel('Pause YouTube for everyone').click();
+    await expect(poster).toHaveCount(0);
     await expect(phone.getByLabel('Play YouTube for everyone')).toBeVisible();
     await bar.getByRole('slider').fill('70');
     await bar.getByLabel('Forward 10 seconds').click();
