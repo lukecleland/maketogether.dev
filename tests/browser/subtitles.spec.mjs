@@ -8,7 +8,7 @@ test('captions use dock names, resize, expire, and stop on mute', async ({ page,
   await context.addInitScript(() => {
     Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
       const stream = new MediaStream();
-      const track = { kind: 'audio', enabled: false, readyState: 'live', stop() {}, addEventListener() {}, removeEventListener() {} };
+      const track = { kind: 'audio', enabled: true, readyState: 'live', stop() {}, addEventListener() {}, removeEventListener() {} };
       stream.getTracks = () => [track];
       stream.getAudioTracks = () => [track];
       return stream;
@@ -21,6 +21,7 @@ test('captions use dock names, resize, expire, and stop on mute', async ({ page,
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Start Session', exact: true }).click();
+  await page.getByRole('button', { name: 'Mute microphone', exact: true }).click();
   await page.getByRole('button', { name: 'Subtitle settings', exact: true }).click();
   const cc = page.getByRole('button', { name: 'Closed captions', exact: true });
   await expect(cc).toHaveAttribute('aria-pressed', 'false');

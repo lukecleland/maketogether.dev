@@ -18,8 +18,7 @@ test('camera stage toggles for the room and releases on Space up or blur', async
   await host.goto('/');
   await host.getByRole('button', { name: 'Start Session', exact: true }).click();
   const takeStage = host.getByLabel('Take the stage for everyone');
-  await expect(takeStage).toBeDisabled();
-  await host.getByLabel('Start camera', { exact: true }).click();
+  await expect(host.getByLabel('Stop camera', { exact: true })).toBeVisible();
   await expect(takeStage).toBeEnabled();
   await host.evaluate(() => {
     for (const peer of window.testPeers) peer.call = () => null;
