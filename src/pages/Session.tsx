@@ -2528,23 +2528,23 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				<div className="header-zoom-controls">{zoomControls}</div>
 
 				{/* Add media buttons (desktop rail) */}
-				<div className="fixed right-3 z-[999] hidden max-h-[calc(100vh-5rem)] w-32 shrink-0 flex-col items-stretch gap-1.5 overflow-y-auto lg:flex" style={{ top: 'calc(3rem + env(safe-area-inset-top) + 0.75rem)' }}>
+				<div className="media-rail fixed right-3 z-[999] hidden max-h-[calc(100dvh-5rem)] w-36 flex-col items-end gap-1.5 overflow-y-auto lg:flex" style={{ top: 'calc(3rem + env(safe-area-inset-top) + 0.75rem)' }}>
 					<button
 						onClick={() => void screenShare.toggle()}
 						disabled={!screenShare.supported || screenShare.busy || !localStream}
 						aria-pressed={screenShare.sharing}
 						title={screenShare.sharing ? 'Stop sharing your screen' : 'Share your screen with participants'}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-violet-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors disabled:opacity-50">
+						className="text-violet-300 disabled:opacity-50">
 						<svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><rect x="3" y="3" width="18" height="14" rx="2" /><path d="M8 21h8M12 17v4M12 13V7m-3 3 3-3 3 3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 						<span>{screenShare.busy ? 'Starting…' : screenShare.sharing ? 'Stop sharing' : 'Share screen'}</span>
 					</button>
 					<button onClick={() => spawnPanel('whiteboard', window.innerWidth / 2, window.innerHeight / 2)} title="Add a whiteboard"
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-left text-xs font-medium text-zinc-300 hover:bg-zinc-700">
+						className="text-zinc-300">
 						<svg className="h-4 w-4 text-brand-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><rect x="3" y="3" width="18" height="14" rx="2" /><path d="m8 21 4-4 4 4M7 12l3-4 3 3 4-4" /></svg><span>Whiteboard</span>
 					</button>
 					<button
 						onClick={() => imagePdfInputRef.current?.click()}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add images or PDFs">
 						<svg className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
 							<rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9" r="1.5" /><path strokeLinecap="round" strokeLinejoin="round" d="M4 17l5-5 3.5 3.5 2-2L20 19" />
@@ -2553,7 +2553,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					</button>
 					<button
 						onClick={() => spawnPanel('note', window.innerWidth / 2, window.innerHeight / 2)}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add a sticky note">
 						<svg className="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="currentColor">
 							<path d="M5 3h14a2 2 0 012 2v9l-7 7H5a2 2 0 01-2-2V5a2 2 0 012-2zm9 17.5V15a1 1 0 011-1h5.5L14 20.5z" />
@@ -2561,26 +2561,26 @@ export function Session({ roomCode, isHost }: SessionProps) {
 						<span>Note</span>
 					</button>
 					<button onClick={() => spawnPanel('document', window.innerWidth / 2, window.innerHeight / 2)} title="Add a document"
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-left text-xs font-medium text-brand-300 hover:bg-zinc-700">
-						<span aria-hidden="true" className="justify-self-center">¶</span><span>Document</span>
+						className="text-brand-300">
+						<span aria-hidden="true" className="text-base">¶</span><span>Document</span>
 					</button>
 					<button
 						onClick={() => spawnPanel('code', window.innerWidth / 2, window.innerHeight / 2, { code: { text: '', language: 'text' } })}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add a code editor">
-						<span className="font-mono text-emerald-400">&lt;/&gt;</span>
+						<span aria-hidden="true" className="font-mono text-emerald-400">&lt;/&gt;</span>
 						<span>Code</span>
 					</button>
 					<button
 						onClick={() => spawnPanel('recorder', window.innerWidth / 2, window.innerHeight / 2)}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add a screen recorder">
 						<span className="h-3.5 w-3.5 rounded-full border-2 border-red-300 bg-red-500" />
 						<span>Record</span>
 					</button>
 					<button
 						onClick={() => spawnPanel('youtube', window.innerWidth / 2, window.innerHeight / 2)}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add a YouTube player">
 						<svg className="w-3.5 h-3.5 text-red-500 shrink-0" viewBox="0 0 24 24" fill="currentColor">
 							<path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
@@ -2589,13 +2589,13 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					</button>
 					<button
 						onClick={() => setDawDialog({})}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-emerald-300 text-xs font-medium px-3 py-2 rounded-lg"
+						className="text-emerald-300"
 						title="Add a shared multitrack DAW">
 						<span aria-hidden="true">♫</span><span>DAW</span>
 					</button>
 					<button
 						onClick={() => spawnPanel('audio', window.innerWidth / 2, window.innerHeight / 2)}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add an audio player">
 						<svg className="w-3.5 h-3.5 text-violet-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
 							<path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z" />
@@ -2604,7 +2604,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					</button>
 					{BROWSER_ENABLED && (<button
 						onClick={() => spawnPanel('browser', window.innerWidth / 2, window.innerHeight / 2)}
-						className="grid w-full grid-cols-[1.25rem_1fr] items-center gap-1.5 text-left [&>:first-child]:justify-self-center bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 border border-zinc-700 text-zinc-300 text-xs font-medium px-3 py-2 rounded-lg transition-colors"
+						className="text-zinc-300"
 						title="Add a mini browser">
 						<svg className="w-3.5 h-3.5 text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
 							<rect x="3" y="4" width="18" height="16" rx="2" />

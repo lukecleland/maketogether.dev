@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('desktop tools expand individually without moving icons or blocking the canvas', async ({ page, browserName }) => {
+  const peer = await readFile(new URL('./fixtures/peer.mjs', import.meta.url), 'utf8');
+  await page.route('**/node_modules/.vite/deps/peerjs.js*', route => route.fulfill({ contentType: 'application/javascript', body: peer }));
+  await page.exposeFunction('sendTestPeerFrame', () => {});
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => new MediaStream(); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start Session', exact: true }).click();
+  const note = page.getByTitle('Add a sticky note', { exact: true });
+  const documentButton = page.getByTitle('Add a document', { exact: true });
+  const label = note.getByText('Note', { exact: true });
+  await expect(note).toHaveCSS('width', '36px');
+  const icon = note.locator('svg');
+  const before = await icon.boundingBox();
+  await note.hover();
+  await expect(note).toHaveCSS('width', '144px');
+  await expect(label).toHaveCSS('opacity', '1');
+  expect(await icon.boundingBox()).toEqual(before);
+  await expect(documentButton).toHaveCSS('width', '36px');
+  await label.hover();
+  await expect(note).toHaveCSS('width', '144px');
+  await page.mouse.move(before.x - 80, before.y + 42);
+  await expect(note).toHaveCSS('width', '36px');
+  await expect(documentButton).toHaveCSS('width', '36px');
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x - 80, y + 42)?.closest(".media-rail"), before)).toBe(false);
+  await note.focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(documentButton).toHaveCSS('width', '144px');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Document text')).toBeVisible();
+});

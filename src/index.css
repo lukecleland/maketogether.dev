@@ -689,3 +689,43 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 @media (max-width: 400px) {
   .youtube-floating-bar .tabular-nums { display: none; }
 }
+
+/* Let clicks beside the collapsed tools pass through to the canvas. */
+.media-rail {
+  pointer-events: none;
+  scrollbar-width: none;
+}
+.media-rail > button {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(2.25rem - 2px);
+  place-items: center;
+  flex-shrink: 0;
+  width: 100%;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--color-zinc-700);
+  border-radius: .5rem;
+  background: var(--color-zinc-800);
+  font-size: .75rem;
+  font-weight: 500;
+  overflow: hidden;
+  outline-offset: -3px;
+}
+.media-rail > button > :first-child { grid-area: 1 / 2; }
+.media-rail > button > :last-child {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+.media-rail > button:is(:hover, :focus-visible) { background: var(--color-zinc-700); }
+.media-rail > button[aria-pressed="true"] { border-color: var(--color-brand-400); }
+@media (hover: hover) {
+  .media-rail > button:not(:hover, :focus-visible) { width: 2.25rem; }
+  .media-rail > button:not(:hover, :focus-visible) > :last-child { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .media-rail > button { transition: width 150ms ease-out, background-color 150ms; }
+  .media-rail > button > :last-child { transition: opacity 120ms; }
+}
