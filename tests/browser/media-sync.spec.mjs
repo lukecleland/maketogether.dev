@@ -72,11 +72,21 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
       const box = await background.boundingBox();
       return box && [box.x, box.y, box.width, box.height].map(Math.round);
     }).toEqual([0, 0, desktop.viewportSize().width, desktop.viewportSize().height]);
+    const bar = desktop.getByRole('group', { name: 'YouTube background controls' });
+    await bar.getByLabel('Play YouTube for everyone').click();
+    await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
+    await bar.getByLabel('Pause YouTube for everyone').click();
+    await expect(phone.getByLabel('Play YouTube for everyone')).toBeVisible();
+    await bar.getByRole('slider').fill('70');
+    await bar.getByLabel('Forward 10 seconds').click();
+    await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBe(80);
+    await bar.getByLabel('Rewind 10 seconds').click();
+    await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBe(70);
     await desktop.getByTitle('Add a document').click();
     await desktop.getByLabel('Document text').fill('Shared draft');
     await expect(phone.getByLabel('Document text')).toHaveText('Shared draft');
     await desktop.getByLabel('Close document').click();
-    await desktop.getByText('Restore YouTube panel').click();
+    await bar.getByLabel('Restore YouTube panel').click();
     await expect(background).toHaveCount(0);
     expect(await desktop.evaluate(() => window.testYoutube === window.originalPlayer)).toBe(true);
 
