@@ -1,3 +1,4 @@
+import { CameraStage } from '../components/CameraStage';
 import { DocumentWidget } from '../components/DocumentWidget';
 import { DawAutosave, DawSessions } from '../components/DawSessions';
 import type { DawProject } from '../utils/dawLibrary';
@@ -517,6 +518,11 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		localStream
 	});
 	const screenShare = useScreenShare(localStream, replaceVideoTrack);
+	const canStage = cameraEnabled && !screenShare.sharing && !screenShare.busy;
+	const [stage, setStage] = useState<{ mode: 'held' | 'pinned' } | { mode: 'remote'; peerId: string } | null>(null);
+	const onStage = canStage && (stage?.mode === 'held' || stage?.mode === 'pinned');
+	const stagedGuest = stage?.mode === 'remote' ? remoteStreams.find(remote => remote.peerId === stage.peerId) : undefined;
+	const stageStream = onStage ? localStream : stagedGuest?.stream;
 	dataConnectionRef.current = dataConnection;
 
 	useEffect(() => {
@@ -726,6 +732,12 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// Panel sync — wired to the same data channel as YouTube sync
 	const handleRemoteSync = useCallback((msg: SyncMessage) => {
 		const sourcePeerId = (msg as SyncMessage & { __meshSourcePeerId?: string }).__meshSourcePeerId;
+		if (msg.type === 'camera-stage') {
+			if (sourcePeerId) setStage(current => msg.active === true
+				? { mode: 'remote', peerId: sourcePeerId }
+				: current?.mode === 'remote' && current.peerId === sourcePeerId ? null : current);
+			return;
+		}
 		if (msg.type === 'presentation-invite') {
 			if (sourcePeerId && msg.id !== presentingId) setPresentationInvite({ id: msg.id, presenterPeerId: sourcePeerId, canvas: canvasFromPresentation(msg.canvas) });
 			return;
@@ -2206,29 +2218,46 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		};
 	}, [wbTool]);
 
-	// Space key → pan mode (shows grab-cursor overlay that intercepts all clicks)
+	// Stage changes are temporary. Keep the room layout and media mounted underneath.
+	useEffect(() => {
+		if (!onStage) return;
+		sendSync({ type: 'camera-stage', active: true });
+		return () => sendSync({ type: 'camera-stage', active: false });
+	}, [onStage, sendSync, connectionRevision]);
+
+	useEffect(() => {
+		if (!canStage) setStage(current => current?.mode === 'remote' ? current : null);
+		const track = localStream?.getVideoTracks()[0];
+		const ended = () => setCameraEnabled(false);
+		track?.addEventListener('ended', ended);
+		return () => track?.removeEventListener('ended', ended);
+	}, [canStage, localStream]);
+
+	// Shift+Space always pans. Plain Space still pans when the camera is off.
 	useEffect(() => {
 		const onDown = (e: KeyboardEvent) => {
-			if (overviewOpenRef.current) return;
-			if (e.code === 'Space' && !(e.target as HTMLElement)?.closest('input, textarea, select, button, [contenteditable="true"]')) {
-				e.preventDefault();
-				setIsPanMode(true);
-			}
+			if (e.code !== 'Space' || e.repeat || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || overviewOpenRef.current) return;
+			if ((e.target as HTMLElement)?.closest('input, textarea, select, button, [contenteditable], [data-daw-root], [role="textbox"], dialog')) return;
+			e.preventDefault();
+			if (canStage && !e.shiftKey) setStage({ mode: 'held' });
+			else setIsPanMode(true);
 		};
-		const onUp = (e: KeyboardEvent) => {
-			if (e.code === 'Space') {
-				setIsPanMode(false);
-				setIsGrabbing(false);
-				isPanningRef.current = false;
-			}
+		const release = () => {
+			setStage(current => current?.mode === 'held' ? null : current);
+			setIsPanMode(false);
+			setIsGrabbing(false);
+			isPanningRef.current = false;
 		};
+		const onUp = (e: KeyboardEvent) => { if (e.code === 'Space') release(); };
 		window.addEventListener('keydown', onDown);
 		window.addEventListener('keyup', onUp);
+		window.addEventListener('blur', release);
 		return () => {
 			window.removeEventListener('keydown', onDown);
 			window.removeEventListener('keyup', onUp);
+			window.removeEventListener('blur', release);
 		};
-	}, []);
+	}, [canStage]);
 
 	// ── Pan helpers (shared by space-overlay and middle-click) ───────────
 	const startPan = (clientX: number, clientY: number) => {
@@ -2366,6 +2395,9 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	const videoBackground = !overviewOpen && dynamicPanels.find(p => p.type === 'youtube' && p.id === backgroundId && !minimizedIds.includes(p.id));
 	const checkingAccess = !isHost && !access.owner && status !== 'connected';
 	return <>
+		{!checkingAccess && stageStream && <CameraStage stream={stageStream} local={onStage}
+			label={stagedGuest ? customLabels[remotePanelId(stagedGuest.peerId)] ?? `Guest ${remoteStreams.indexOf(stagedGuest) + 1}` : 'You'}
+			onClose={() => setStage(null)} />}
 		{checkingAccess && <div className="fixed inset-0 z-[9999] grid place-items-center bg-zinc-950 text-zinc-300">
 			<div className="text-center"><p>{error || 'Checking room access…'}</p><a className="text-brand-300 underline" href="/">Leave</a></div>
 		</div>}
@@ -2955,7 +2987,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				)}
 				{localStream && (
 					<DraggablePanel panelId="local" minimized={minimizedIds.includes('local')} onMinimize={() => minimizePanel('local')} minimizeControlHandled state={fixedPanels.local} {...makePanelHandlers('local')} minWidth={200} minHeight={120} scale={canvas.scale} className="z-10">
-						<VideoPanel stream={screenShare.sharing ? screenShare.preview : localStream} label={screenShare.sharing ? "Your screen" : customLabels.local ?? 'You'} muted localControls microphoneEnabled={microphoneEnabled} cameraEnabled={cameraEnabled} onToggleMicrophone={toggleMicrophone} cameraDisabled={screenShare.sharing || screenShare.busy} onToggleCamera={() => void toggleCamera()} onMinimize={() => minimizePanel('local')} />
+						<VideoPanel stream={screenShare.sharing ? screenShare.preview : localStream} label={screenShare.sharing ? "Your screen" : customLabels.local ?? 'You'} muted localControls onTakeStage={() => setStage({ mode: 'pinned' })} microphoneEnabled={microphoneEnabled} cameraEnabled={cameraEnabled} onToggleMicrophone={toggleMicrophone} cameraDisabled={screenShare.sharing || screenShare.busy} onToggleCamera={() => void toggleCamera()} onMinimize={() => minimizePanel('local')} />
 					</DraggablePanel>
 				)}
 
