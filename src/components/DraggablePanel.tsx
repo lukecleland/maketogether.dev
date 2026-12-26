@@ -283,7 +283,7 @@ export function DraggablePanel({
           zIndex: frame ? 1 : state.z,
           // The full-screen transformed parent is click-through so it cannot
           // block whiteboard strokes; only visible panels opt back in.
-          pointerEvents: "auto",
+          pointerEvents: minimized && !frame ? "none" : "auto",
         } as CSSProperties}
         className={`draggable-panel absolute ${className}`}
         onPointerDown={frame ? undefined : onBringToFront}

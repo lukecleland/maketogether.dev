@@ -86,7 +86,21 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
       return box && [box.x, box.y, box.width, box.height].map(Math.round);
     }).toEqual([0, 0, desktop.viewportSize().width, desktop.viewportSize().height]);
     const bar = desktop.getByRole('group', { name: 'YouTube background controls' });
-    await bar.getByLabel('Play YouTube for everyone').click();
+    const centerPlay = desktop.getByRole('button', { name: 'Play background video for everyone' });
+    await expect(centerPlay).toHaveCSS('opacity', '0');
+    // The local camera overlaps the center until minimized. It must still receive clicks.
+    await desktop.locator('[data-panel-shell="local"]').getByLabel('Minimise to dock').click();
+    await expect(desktop.locator('[data-panel-shell="local"]')).toHaveCSS('opacity', '0');
+    await centerPlay.hover({ timeout: 5000 });
+    await expect(centerPlay).toHaveCSS('opacity', '1');
+    await desktop.evaluate(() => { window.blockPlayback = true; });
+    await centerPlay.click({ timeout: 5000 });
+    await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
+    const retry = desktop.getByRole('button', { name: 'Resume background video on this device' });
+    await expect(retry).toHaveCSS('opacity', '1');
+    await desktop.evaluate(() => { window.blockPlayback = false; });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
     await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
     await expect(poster).toHaveCount(0);
     const cc = bar.getByRole('button', { name: 'Closed captions on this device' });
@@ -104,6 +118,9 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await bar.getByLabel('Pause YouTube for everyone').click();
     await expect(poster).toHaveCount(0);
     await expect(phone.getByLabel('Play YouTube for everyone')).toBeVisible();
+    await centerPlay.click();
+    await expect(phone.getByLabel('Pause YouTube for everyone')).toBeVisible();
+    await bar.getByLabel('Pause YouTube for everyone').click();
     await bar.getByRole('slider').fill('70');
     await bar.getByLabel('Forward 10 seconds').click();
     await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBe(80);

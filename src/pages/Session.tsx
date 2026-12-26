@@ -270,6 +270,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 
 	// Ref for the outer container div — used to attach native touch listeners
 	const containerRef = useRef<HTMLDivElement>(null);
+	const centerPlayRef = useRef<HTMLDivElement>(null);
 	// Two-touch gesture state for pinch-to-zoom + two-finger pan
 	const gestureRef = useRef<{
 		lastDist: number;
@@ -2393,6 +2394,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 
 	// Keep the workspace inert while negotiating admission, including on reload.
 	const videoBackground = !overviewOpen && dynamicPanels.find(p => p.type === 'youtube' && p.id === backgroundId && !minimizedIds.includes(p.id));
+	const backgroundTransform = `scale(${1 / canvas.scale}) translate(${-canvas.x}px, ${-canvas.y}px)`;
 	const checkingAccess = !isHost && !access.owner && status !== 'connected';
 	return <>
 		{!checkingAccess && stageStream && <CameraStage stream={stageStream} local={onStage}
@@ -2891,6 +2893,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					// its children. Let those empty areas reach the whiteboard.
 					pointerEvents: 'none'
 				}}>
+				{/* Above the inert video, below floating panels, independent of camera zoom. */}
+				<div ref={centerPlayRef} className="pointer-events-none absolute inset-0 z-0 origin-top-left" style={{ transform: backgroundTransform }} />
 				{overviewOpen && (
 				<div data-overview-header data-canvas-chrome className="pointer-events-auto absolute left-6 right-6 top-5 z-[1102] flex items-center justify-between text-white"><div><h2 className="text-lg font-semibold">Show all</h2><p className="text-xs text-zinc-400">{overviewItems.length ? 'Choose a panel to return to it' : 'No panels yet. Add a widget to get started.'}</p></div><button data-overview-close onClick={() => setOverviewOpen(false)} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm">Done</button></div>
 				)}
@@ -3029,8 +3033,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					<DraggablePanel
 						key={panel.id}
 						panelId={panel.id}
-						backgroundTransform={videoBackground === panel
-							? `scale(${1 / canvas.scale}) translate(${-canvas.x}px, ${-canvas.y}px)` : undefined}
+						backgroundTransform={videoBackground === panel ? backgroundTransform : undefined}
 						minimized={minimizedIds.includes(panel.id)}
 						onMinimize={() => minimizePanel(panel.id)}
 						landscapeLabel={panel.type === 'daw' ? 'DAW' : panel.type === 'youtube' ? 'YouTube' : panel.type === 'browser' ? 'Browser' : undefined}
@@ -3075,6 +3078,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 							<YoutubeWidget
 								onBackground={() => setBackgroundId(panel.id)}
 								backgroundHost={videoBackground === panel ? containerRef.current : null}
+								centerPlayHost={videoBackground === panel && wbTool === 'pointer' && !isPanMode ? centerPlayRef.current : null}
 								onRestore={() => jumpToPanel(panel.id)}
 								onMinimize={() => minimizePanel(panel.id)}
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
