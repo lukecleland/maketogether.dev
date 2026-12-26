@@ -145,12 +145,25 @@ export function YoutubeWidget({
     [id],
   );
 
+  const background = !!backgroundHost;
   const { loadVideo, playVideo, pauseVideo, seekTo, setVolume, restorePlayback, getCurrentTime, getTitle, getDuration, getPlayerState } =
-    useYouTubePlayer(playerContainerRef, { onStateChange: handleStateChange, onAutoplayBlocked: () => { blockedRef.current = true; setBlocked(true); } });
+    useYouTubePlayer(playerContainerRef, { background, onStateChange: handleStateChange, onAutoplayBlocked: () => { blockedRef.current = true; setBlocked(true); } });
   getTitleRef.current = getTitle;
 
   const [muted, setMuted] = useState(false);
-  const localMute = !!backgroundHost && muted;
+  const localMute = background && muted;
+  const previousBackground = useRef(background);
+  // YouTube reads controls at construction. Queue the current intent for the
+  // replacement iframe without broadcasting another play or seek to peers.
+  useEffect(() => {
+    if (previousBackground.current === background) return;
+    previousBackground.current = background;
+    if (!videoRef.current) return;
+    const { time, playing, at } = playbackStateRef.current;
+    applyingRef.current = true;
+    sampleRef.current = null;
+    restorePlayback(videoRef.current, time, playing, at);
+  }, [background, restorePlayback]);
   // Keep YouTube player volume in sync with spatial positioning
   useEffect(() => {
     setVolume(localMute ? 0 : spatialVolume * 100);
@@ -446,7 +459,7 @@ export function YoutubeWidget({
             </div>
           )}
 
-          {/* The player stays mounted so playback state survives panel animations. */}
+          {/* The container remains stable across player changes. */}
           <div
             ref={playerContainerRef}
             className={`absolute inset-0 h-full w-full ${!hasVideo ? "hidden" : ""}`}

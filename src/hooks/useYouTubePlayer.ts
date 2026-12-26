@@ -86,6 +86,7 @@ function ensureYouTubeAPI(): Promise<void> {
 // -----
 
 interface UseYouTubePlayerOptions {
+  background?: boolean;
   /**
    * Called when the player's state changes.
    * `getCurrentTime` is a function you call to get the current timestamp
@@ -99,6 +100,7 @@ export function useYouTubePlayer(
   containerRef: RefObject<HTMLDivElement | null>,
   options: UseYouTubePlayerOptions = {},
 ) {
+  const background = !!options.background;
   const playerRef = useRef<YTPlayer | null>(null);
   const pendingTransportRef = useRef<{ time: number; playing: boolean; at: number } | null>(null);
   const pendingVolumeRef = useRef<number | null>(null);
@@ -106,9 +108,11 @@ export function useYouTubePlayer(
   const pendingPlaybackRef = useRef<{ videoId: string; time: number; playing: boolean; at?: number } | null>(null);
   // Always read the latest callback without re-creating the player
   const onBlockedRef = useRef(options.onAutoplayBlocked);
-  onBlockedRef.current = options.onAutoplayBlocked;
   const onStateChangeRef = useRef(options.onStateChange);
-  onStateChangeRef.current = options.onStateChange;
+  useEffect(() => {
+    onBlockedRef.current = options.onAutoplayBlocked;
+    onStateChangeRef.current = options.onStateChange;
+  }, [options.onAutoplayBlocked, options.onStateChange]);
 
   useEffect(() => {
     // containerRef.current is stable for the lifetime of the widget
@@ -131,6 +135,7 @@ export function useYouTubePlayer(
         height: "100%",
         playerVars: {
           autoplay: 0,
+          controls: background ? 0 : 1,
           playsinline: 1,
           modestbranding: 1,
           rel: 0,
@@ -176,9 +181,7 @@ export function useYouTubePlayer(
       playerRef.current = null;
       if (container.contains(div)) container.removeChild(div);
     };
-    // containerRef is a stable ref object — safe to omit from deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [background, containerRef]);
 
   const loadVideo = useCallback((videoId: string) => {
     pendingPlaybackRef.current = null;

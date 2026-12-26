@@ -62,8 +62,12 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
 
     await tablet.evaluate(() => { window.testYoutube.time = 1; });
     await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime()), { timeout: 8000 }).toBeGreaterThan(65);
-    await desktop.evaluate(() => { window.originalPlayer = window.testYoutube; });
+    const nativeControls = () => desktop.evaluate(() => window.testYoutube.options.playerVars.controls);
+    const beforeBackground = await desktop.evaluate(() => window.testYoutube.getCurrentTime());
+    expect(await nativeControls()).toBe(1);
     await desktop.getByLabel('Set YouTube as desktop background').click();
+    await expect.poll(nativeControls).toBe(0);
+    await expect.poll(() => desktop.evaluate(() => window.testYoutube.getCurrentTime())).toBeCloseTo(beforeBackground, 1);
     const background = desktop.locator('[data-video-background]');
     await expect(phone.locator('[data-video-background]')).toHaveCount(0);
     await desktop.mouse.move(400, 400);
@@ -93,7 +97,8 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await desktop.getByLabel('Close document').click();
     await bar.getByLabel('Restore YouTube panel').click();
     await expect(background).toHaveCount(0);
-    expect(await desktop.evaluate(() => window.testYoutube === window.originalPlayer)).toBe(true);
+    await expect.poll(nativeControls).toBe(1);
+    await expect.poll(() => desktop.evaluate(() => window.testYoutube.getCurrentTime())).toBe(70);
 
     await desktop.getByTitle('Add a shared multitrack DAW', { exact: true }).click();
     await desktop.getByRole('button', { name: 'New Session', exact: true }).click();
