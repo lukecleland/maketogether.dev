@@ -32,6 +32,11 @@ interface YTPlayer {
   getDuration(): number;
   getPlayerState(): number;
   setVolume(volume: number): void;
+  // Caption module controls vary across YouTube embeds.
+  loadModule?(name: "captions"): void;
+  unloadModule?(name: "captions"): void;
+  getOption?(name: "captions", option: "tracklist"): { languageCode: string }[] | undefined;
+  setOption?(name: "captions", option: "track", track: { languageCode?: string }): void;
   destroy(): void;
   /**
    * Undocumented but long-stable API returning metadata for the loaded video.
@@ -46,6 +51,7 @@ interface YTPlayerOptions {
   height?: string | number;
   playerVars?: Record<string, unknown>;
   events?: {
+    onApiChange?: (event: { target: YTPlayer }) => void;
     onAutoplayBlocked?: () => void;
     onReady?: (event: { target: YTPlayer }) => void;
     onStateChange?: (event: { data: number; target: YTPlayer }) => void;
@@ -85,7 +91,23 @@ function ensureYouTubeAPI(): Promise<void> {
 
 // -----
 
+function applyCaptions(player: YTPlayer, enabled: boolean, apiChanged = false) {
+  // Module changes themselves fire onApiChange. Only request a module change
+  // on playback or an explicit toggle, then select a track once available.
+  if (!enabled) {
+    player.setOption?.("captions", "track", {});
+    if (!apiChanged) player.unloadModule?.("captions");
+    return;
+  }
+  if (!apiChanged) player.loadModule?.("captions");
+  const tracks = player.getOption?.("captions", "tracklist");
+  const language = navigator.language.split("-")[0];
+  const track = Array.isArray(tracks) ? tracks.find(t => t.languageCode === language) ?? tracks[0] : undefined;
+  player.setOption?.("captions", "track", { languageCode: track?.languageCode ?? language });
+}
+
 interface UseYouTubePlayerOptions {
+  captions?: boolean;
   background?: boolean;
   /**
    * Called when the player's state changes.
@@ -102,6 +124,11 @@ export function useYouTubePlayer(
 ) {
   const background = !!options.background;
   const playerRef = useRef<YTPlayer | null>(null);
+  const captionsRef = useRef(false);
+  useEffect(() => {
+    captionsRef.current = !!options.captions;
+    if (background && playerRef.current) applyCaptions(playerRef.current, captionsRef.current);
+  }, [background, options.captions]);
   const pendingTransportRef = useRef<{ time: number; playing: boolean; at: number } | null>(null);
   const pendingVolumeRef = useRef<number | null>(null);
   const pendingVideoRef = useRef<string | null>(null);
@@ -135,6 +162,7 @@ export function useYouTubePlayer(
         height: "100%",
         playerVars: {
           autoplay: 0,
+          cc_load_policy: background && captionsRef.current ? 1 : 0,
           controls: background ? 0 : 1,
           playsinline: 1,
           modestbranding: 1,
@@ -144,6 +172,9 @@ export function useYouTubePlayer(
           origin: window.location.origin,
         },
         events: {
+          onApiChange: ({ target }) => {
+            if (!cancelled && background) applyCaptions(target, captionsRef.current, true);
+          },
           onAutoplayBlocked: () => { if (!cancelled) onBlockedRef.current?.(); },
           onReady: ({ target }) => {
             if (cancelled) return;
@@ -165,6 +196,7 @@ export function useYouTubePlayer(
           },
           onStateChange: ({ data, target }) => {
             if (cancelled || target.getPlayerState() !== data) return;
+            if (background && data === 1) applyCaptions(target, captionsRef.current);
             onStateChangeRef.current?.(data, () => target.getCurrentTime());
           },
         },

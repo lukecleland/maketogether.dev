@@ -151,8 +151,9 @@ export function YoutubeWidget({
   );
 
   const background = !!backgroundHost;
+  const [captions, setCaptions] = useState(false);
   const { loadVideo, playVideo, pauseVideo, seekTo, setVolume, restorePlayback, getCurrentTime, getTitle, getDuration, getPlayerState } =
-    useYouTubePlayer(playerContainerRef, { background, onStateChange: handleStateChange, onAutoplayBlocked: () => { blockedRef.current = true; setBlocked(true); } });
+    useYouTubePlayer(playerContainerRef, { background, captions, onStateChange: handleStateChange, onAutoplayBlocked: () => { blockedRef.current = true; setBlocked(true); } });
   getTitleRef.current = getTitle;
 
   const [muted, setMuted] = useState(false);
@@ -360,6 +361,13 @@ export function YoutubeWidget({
           aria-label={muted ? "Unmute on this device" : "Mute on this device"} onClick={() => setMuted(!muted)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z" />
             <path d={muted ? "m16 10 5 5m0-5-5 5" : "M16 9q3 3 0 6m3-9q6 6 0 12"} /></svg>
+        </button>}
+        {backgroundHost && <button title={captions ? "Turn off captions" : "Turn on captions"}
+          aria-label="Closed captions on this device" aria-pressed={captions} onClick={() => setCaptions(value => !value)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="3" />
+            <path d="M10 10a2.5 2.5 0 0 0-4.5 1.5v1a2.5 2.5 0 0 0 4.5 1.5m8-4a2.5 2.5 0 0 0-4.5 1.5v1A2.5 2.5 0 0 0 18 14" />
+          </svg>
         </button>}
         {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={() => {
           applyingRef.current = true; sampleRef.current = null;

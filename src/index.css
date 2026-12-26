@@ -681,12 +681,13 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 }
 .youtube-floating-bar svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .youtube-floating-bar button:hover { background: #ffffff26; }
+.youtube-floating-bar button[aria-pressed="true"] { background: white; color: #18181b; }
 .youtube-floating-bar input { appearance: none; min-width: 40px; margin: 0 10px; }
 .youtube-floating-bar input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; background: white; border-radius: 50%; }
 .youtube-floating-bar input::-moz-range-thumb { width: 12px; height: 12px; background: white; border: none; border-radius: 50%; }
 .youtube-floating-bar input:focus:not(:focus-visible) { outline: none; }
 .youtube-floating-bar .tabular-nums { margin-right: 6px; }
-@media (max-width: 400px) {
+@media (max-width: 460px) {
   .youtube-floating-bar .tabular-nums { display: none; }
 }
 
