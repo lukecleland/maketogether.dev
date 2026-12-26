@@ -39,6 +39,7 @@ import type { RoomSnapshot } from '../utils/roomPersistence';
  *   does — your "You" is their "Guest".
  */
 export type SyncMessage = (
+	| { type: 'camera-stage'; active: boolean }
 	| { type: 'room-state-request'; requestId?: string }
 	| { type: 'room-state-snapshot'; snapshot: RoomSnapshot; requestId?: string }
 	| { type: 'room-state-import'; snapshot: RoomSnapshot }
