@@ -24,6 +24,7 @@ interface YoutubeWidgetProps {
   spatialVolume?: number;
 
   backgroundHost?: HTMLElement | null;
+  centerPlayHost?: HTMLElement | null;
   onRestore?: () => void;
   onBackground?: () => void;
   onMinimize?: () => void;
@@ -72,6 +73,7 @@ export function YoutubeWidget({
   spatialVolume = 1,
 
   backgroundHost,
+  centerPlayHost,
   onRestore,
   onBackground,
   onMinimize,
@@ -320,6 +322,12 @@ export function YoutubeWidget({
     return intent.playing ? currentSyncedTime(intent.time, intent.at) : intent.time;
   };
 
+  const retryLocalPlayback = () => {
+    applyingRef.current = true; sampleRef.current = null;
+    seekTo(sharedPosition());
+    if (playbackStateRef.current.playing) playVideo(); else pauseVideo();
+  };
+
   const handleSubmit = () => {
     const videoId = parseVideoId(inputValue);
     if (!videoId) {
@@ -369,11 +377,7 @@ export function YoutubeWidget({
             <path d="M10 10a2.5 2.5 0 0 0-4.5 1.5v1a2.5 2.5 0 0 0 4.5 1.5m8-4a2.5 2.5 0 0 0-4.5 1.5v1A2.5 2.5 0 0 0 18 14" />
           </svg>
         </button>}
-        {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={() => {
-          applyingRef.current = true; sampleRef.current = null;
-          seekTo(sharedPosition());
-          if (playbackStateRef.current.playing) playVideo(); else pauseVideo();
-        }}>Enable playback on this device</button>}
+        {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={retryLocalPlayback}>Enable playback on this device</button>}
         {backgroundHost && <button className="rounded bg-zinc-700 px-2" onClick={onRestore}
           title="Return video to its panel" aria-label="Restore YouTube panel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" />
@@ -489,6 +493,18 @@ export function YoutubeWidget({
               style={{ backgroundImage: `url("https://i.ytimg.com/vi/${encodeURIComponent(poster)}/maxresdefault.jpg"), url("https://i.ytimg.com/vi/${encodeURIComponent(poster)}/hqdefault.jpg")` }} />
           )}
         </div>
+      {centerPlayHost && hasVideo && (!playing || blocked || poster) && createPortal(
+        <button type="button" data-canvas-chrome
+          aria-label={playing ? "Resume background video on this device" : "Play background video for everyone"}
+          className={`youtube-center-play pointer-events-auto absolute left-1/2 top-1/2 grid h-13 w-18 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-2xl bg-black/80 text-white ${blocked ? "" : "opacity-0 hover:opacity-100 focus-visible:opacity-100 active:opacity-100"}`}
+          onPointerDown={event => event.stopPropagation()}
+          onClick={() => {
+            if (playbackStateRef.current.playing) retryLocalPlayback();
+            else control(duration && sharedPosition() >= duration ? 0 : sharedPosition(), true);
+          }}>
+          <svg viewBox="0 0 24 24" className="size-8 fill-current" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>
+        </button>, centerPlayHost
+      )}
       {hasVideo && (backgroundHost ? createPortal(
         <div data-canvas-chrome role="group" aria-label="YouTube background controls"
           className="youtube-floating-bar" onPointerDown={event => event.stopPropagation()}>
