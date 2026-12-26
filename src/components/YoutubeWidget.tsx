@@ -12,6 +12,7 @@ interface YoutubeWidgetProps {
   /** 0–1 spatial volume multiplier updated by the parent on every canvas transform change. */
   spatialVolume?: number;
 
+  onBackground?: () => void;
   onMinimize?: () => void;
   /** Reports the loaded video's title so the parent can label the dock chip. */
   onTitleChange?: (title: string) => void;
@@ -57,6 +58,7 @@ export function YoutubeWidget({
   onClose,
   spatialVolume = 1,
 
+  onBackground,
   onMinimize,
   onTitleChange,
   initialPlayback,
@@ -305,7 +307,7 @@ export function YoutubeWidget({
     <div className="group flex flex-col h-full bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden">
       {/* Header / drag handle */}
       <div className="drag-handle flex items-center justify-between px-3 py-2 bg-zinc-800 cursor-grab active:cursor-grabbing select-none shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <svg
             className="w-4 h-4 text-red-500"
             viewBox="0 0 24 24"
@@ -313,11 +315,14 @@ export function YoutubeWidget({
           >
             <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
           </svg>
-          <span className="text-xs font-semibold text-zinc-300">
+          <span className="truncate text-xs font-semibold text-zinc-300">
             {title}
           </span>
         </div>
         <div className="flex items-center gap-1">
+          {hasVideo && onBackground && <button type="button" onClick={onBackground}
+            className="youtube-background-button shrink-0 rounded bg-zinc-700 px-2 py-1 text-xs text-white hover:bg-zinc-600"
+            aria-label="Set YouTube as desktop background" title="Set YouTube as desktop background">Background</button>}
           {onMinimize && <button onClick={onMinimize} className="no-drag flex h-5 w-4 items-center justify-center text-base leading-none text-zinc-400 hover:text-white" title="Minimise to dock" aria-label="Minimise to dock">_</button>}
           {onClose && (
             <button

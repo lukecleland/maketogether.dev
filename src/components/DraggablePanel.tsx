@@ -46,6 +46,7 @@ interface DraggablePanelProps {
   className?: string;
   excludeFromRecording?: boolean;
   panelId?: string;
+  backgroundTransform?: string;
   minimized?: boolean;
   onMinimize?: () => void;
   minimizeControlHandled?: boolean;
@@ -128,6 +129,7 @@ export function DraggablePanel({
   excludeFromRecording = false,
   panelId,
   minimized = false,
+  backgroundTransform,
   onMinimize,
   minimizeControlHandled = false,
   landscapeLabel,
@@ -270,8 +272,11 @@ export function DraggablePanel({
       <div
         {...(excludeFromRecording ? { "data-recording-exclude": true } : {})}
         ref={nodeRef}
+        inert={!!backgroundTransform}
+        data-video-background={backgroundTransform ? true : undefined}
         data-panel-expanded={expanded || undefined}
         style={{
+          "--background-transform": backgroundTransform,
           "--panel-local-scale": scale,
           width: frame?.width ?? state.width,
           height: frame?.height ?? state.height,

@@ -320,6 +320,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// and renaming are shared with the peer (see `dock-tag` / `dock-rename`);
 	// dismissing is local, so neither person can clear the other's bar.
 	const [dockedIds, setDockedIds] = useState<string[]>(() => savedRoom?.dockedIds ?? []);
+	const [backgroundId, setBackgroundId] = useState<string | null>(null);
 	const [minimizedIds, setMinimizedIds] = useState<string[]>([]);
 	// ── File transfer ────────────────────────────────────────────────────────
 	// Files stream in chunks rather than arriving whole, so a panel can appear
@@ -1558,6 +1559,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// size that's actually usable for its content. The panel itself never moves
 	// — the dock is navigation, not relocation; only the viewport changes.
 	const jumpToPanel = (id: string, focusRestored = false) => {
+		if (backgroundId === id) setBackgroundId(null);
 		if (minimizedIds.includes(id)) {
 			if (!focusRestored) { restorePanel(id); return; }
 			setMinimizedIds(previous => previous.filter(item => item !== id));
@@ -2361,6 +2363,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	);
 
 	// Keep the workspace inert while negotiating admission, including on reload.
+	const videoBackground = !overviewOpen && dynamicPanels.find(p => p.type === 'youtube' && p.id === backgroundId && !minimizedIds.includes(p.id));
 	const checkingAccess = !isHost && !access.owner && status !== 'connected';
 	return <>
 		{checkingAccess && <div className="fixed inset-0 z-[9999] grid place-items-center bg-zinc-950 text-zinc-300">
@@ -2994,6 +2997,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					<DraggablePanel
 						key={panel.id}
 						panelId={panel.id}
+						backgroundTransform={videoBackground === panel
+							? `scale(${1 / canvas.scale}) translate(${-canvas.x}px, ${-canvas.y}px)` : undefined}
 						minimized={minimizedIds.includes(panel.id)}
 						onMinimize={() => minimizePanel(panel.id)}
 						landscapeLabel={panel.type === 'daw' ? 'DAW' : panel.type === 'youtube' ? 'YouTube' : panel.type === 'browser' ? 'Browser' : undefined}
@@ -3036,6 +3041,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 							/>
 						) : panel.type === 'youtube' ? (
 							<YoutubeWidget
+								onBackground={() => setBackgroundId(panel.id)}
 								onMinimize={() => minimizePanel(panel.id)}
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
 								id={panel.id}
@@ -3046,7 +3052,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 								onPlaybackChange={playback => updatePanelPlayback(panel.id, playback)}
 								onVideoChange={videoId => updateDynamicPanel(panel.id, { initialVideoId: videoId })}
 								onClose={() => removePanel(panel.id)}
-								spatialVolume={spatialVolumeForPanel(panel.state)}
+								spatialVolume={videoBackground === panel ? 1 : spatialVolumeForPanel(panel.state)}
 								onTitleChange={title => setPanelLabels(prev => ({ ...prev, [panel.id]: title }))}
 							/>
 						) : panel.type === 'daw' ? (
@@ -3167,6 +3173,10 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					if (existing) jumpToPanel(existing.id);
 					else spawnPanel('daw', window.innerWidth / 2, window.innerHeight / 2, { project });
 				}} />}
+			{videoBackground && <button data-canvas-chrome type="button" onClick={() => jumpToPanel(videoBackground.id)}
+				className="absolute left-1/2 top-20 z-[1100] -translate-x-1/2 rounded-full border border-white/25 bg-black/75 px-4 py-2 text-xs font-semibold text-white hover:bg-black">
+				Restore YouTube panel
+			</button>}
 			<CanvasSystemControls overview={overviewOpen} onFit={fitScreen} onShowAll={() => setOverviewOpen(open => !open)} />
 			{/* Dock — fixed overlay above the canvas; shortcuts back to docked panels */}
 			<Dock entries={dockEntries} onJump={jumpToPanel} onRemove={removeDockEntry} onRename={renameDockEntry} onPing={pingDockEntry} onParticipantDoubleClick={handleParticipantDoubleClick} />
