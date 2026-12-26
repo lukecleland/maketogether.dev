@@ -24,6 +24,13 @@ import type { RoomSnapshot } from '../utils/roomPersistence';
  * be re-registered when the callback identity changes between renders.
  */
 
+export interface RoomBackground {
+	id: string;
+	presenterId: string;
+	// Distinguish a new presentation of the same panel from a reconnect.
+	token: string;
+}
+
 /**
  * All message variants that travel over the WebRTC data channel.
  *
@@ -39,9 +46,10 @@ import type { RoomSnapshot } from '../utils/roomPersistence';
  *   does — your "You" is their "Guest".
  */
 export type SyncMessage = (
+	| { type: 'youtube-background'; background: RoomBackground | null }
 	| { type: 'camera-stage'; active: boolean }
 	| { type: 'room-state-request'; requestId?: string }
-	| { type: 'room-state-snapshot'; snapshot: RoomSnapshot; requestId?: string }
+	| { type: 'room-state-snapshot'; snapshot: RoomSnapshot; background?: RoomBackground | null; requestId?: string }
 	| { type: 'room-state-import'; snapshot: RoomSnapshot }
 	| { type: 'load'; id: string; videoId: string; at?: number }
 	| { type: 'youtube-state'; id: string; videoId: string; time: number; playing: boolean; at: number }

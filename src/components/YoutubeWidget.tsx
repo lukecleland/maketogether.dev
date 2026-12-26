@@ -26,6 +26,8 @@ interface YoutubeWidgetProps {
   backgroundHost?: HTMLElement | null;
   centerPlayHost?: HTMLElement | null;
   onRestore?: () => void;
+  canRejoinBackground?: boolean;
+  ownsBackground?: boolean;
   onBackground?: () => void;
   onMinimize?: () => void;
   /** Reports the loaded video's title so the parent can label the dock chip. */
@@ -76,6 +78,8 @@ export function YoutubeWidget({
   centerPlayHost,
   onRestore,
   onBackground,
+  canRejoinBackground,
+  ownsBackground,
   onMinimize,
   onTitleChange,
   initialPlayback,
@@ -352,6 +356,8 @@ export function YoutubeWidget({
     }
   };
 
+  const backgroundLabel = canRejoinBackground ? "Rejoin YouTube background" : "Set YouTube as desktop background for everyone";
+  const restoreLabel = ownsBackground ? "Restore YouTube panel for everyone" : "Restore YouTube panel on this device";
   const transport = <div className="youtube-transport no-drag shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-zinc-800 text-xs text-zinc-200">
         {backgroundHost && <button title="Rewind 10 seconds" aria-label="Rewind 10 seconds" onClick={() => control(Math.max(0, sharedPosition() - 10), playing, true)}><SkipIcon /></button>}
         <button className="min-h-11 px-3 rounded bg-zinc-700" title={playing ? "Pause for everyone" : "Play for everyone"}
@@ -379,7 +385,7 @@ export function YoutubeWidget({
         </button>}
         {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={retryLocalPlayback}>Enable playback on this device</button>}
         {backgroundHost && <button className="rounded bg-zinc-700 px-2" onClick={onRestore}
-          title="Return video to its panel" aria-label="Restore YouTube panel">
+          title={restoreLabel} aria-label={restoreLabel}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" />
             <rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none" /></svg>
         </button>}
@@ -405,7 +411,7 @@ export function YoutubeWidget({
         <div className="flex items-center gap-1">
           {hasVideo && onBackground && <button type="button" onClick={onBackground}
             className="youtube-background-button shrink-0 rounded bg-zinc-700 px-2 py-1 text-xs text-white hover:bg-zinc-600"
-            aria-label="Set YouTube as desktop background" title="Set YouTube as desktop background">Background</button>}
+            aria-label={backgroundLabel} title={backgroundLabel}>{canRejoinBackground ? "Rejoin" : "Background"}</button>}
           {onMinimize && <button onClick={onMinimize} className="no-drag flex h-5 w-4 items-center justify-center text-base leading-none text-zinc-400 hover:text-white" title="Minimise to dock" aria-label="Minimise to dock">_</button>}
           {onClose && (
             <button

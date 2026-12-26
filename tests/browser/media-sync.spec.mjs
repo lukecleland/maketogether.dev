@@ -61,12 +61,6 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await expect(desktop.getByRole('button', { name: 'Pause YouTube for everyone' })).toBeVisible();
     await phone.getByRole('button', { name: 'Pause YouTube for everyone' }).click();
     await expect(desktop.getByRole('button', { name: 'Play YouTube for everyone' })).toBeVisible();
-    const tablet = await device(); await tablet.goto(desktop.url());
-    await expect(tablet.getByRole('button', { name: 'Play YouTube for everyone' })).toBeVisible();
-    await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime())).toBeGreaterThan(65);
-
-    await tablet.evaluate(() => { window.testYoutube.time = 1; });
-    await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime()), { timeout: 8000 }).toBeGreaterThan(65);
     const nativeControls = () => desktop.evaluate(() => window.testYoutube.options.playerVars.controls);
     const beforeBackground = await desktop.evaluate(() => window.testYoutube.getCurrentTime());
     expect(await nativeControls()).toBe(1);
@@ -78,7 +72,22 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await expect(poster).toBeVisible();
     await expect(poster).toHaveCSS('background-image', /M7lc1UVf-VE/);
     await expect(poster.locator('xpath=preceding-sibling::div[1]')).toBeHidden();
-    await expect(phone.locator('[data-video-background]')).toHaveCount(0);
+    const phoneBackground = phone.locator('[data-video-background]');
+    await expect(phoneBackground).toBeVisible();
+    await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBeCloseTo(beforeBackground, 1);
+    await phone.getByLabel('Restore YouTube panel on this device').click();
+    await expect(phoneBackground).toHaveCount(0);
+    await expect(background).toBeVisible();
+    const tablet = await device(); await tablet.goto(desktop.url());
+    await expect(tablet.getByRole('button', { name: 'Play YouTube for everyone' })).toBeVisible();
+    await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime())).toBeGreaterThan(65);
+
+    await tablet.evaluate(() => { window.testYoutube.time = 1; });
+    await expect.poll(() => tablet.evaluate(() => window.testYoutube.getCurrentTime()), { timeout: 8000 }).toBeGreaterThan(65);
+    await expect(tablet.locator('[data-video-background]')).toBeVisible();
+    await expect(phoneBackground).toHaveCount(0);
+    await phone.getByLabel('Rejoin YouTube background').click({ timeout: 5000 });
+    await expect(phoneBackground).toBeVisible();
     await desktop.mouse.move(400, 400);
     await desktop.mouse.wheel(0, -120);
     await expect.poll(async () => {
@@ -111,7 +120,7 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await cc.click();
     await expect.poll(captionState).toBe('fr');
     await expect(cc).toHaveAttribute('aria-pressed', 'true');
-    expect(await phone.evaluate(() => window.testYoutube.captions)).toBe(true);
+    await expect.poll(() => phone.evaluate(() => window.testYoutube.captions)).toBe(false);
     await cc.click();
     await expect.poll(captionState).toBe(false);
     expect(await desktop.evaluate(() => window.testYoutube.getPlayerState())).toBe(1);
@@ -137,6 +146,8 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await desktop.getByLabel('Close document').click();
     await bar.getByLabel('Restore YouTube panel').click();
     await expect(background).toHaveCount(0);
+    await expect(phoneBackground).toHaveCount(0);
+    await expect(tablet.locator('[data-video-background]')).toHaveCount(0);
     await expect.poll(nativeControls).toBe(1);
     await expect.poll(() => desktop.evaluate(() => window.testYoutube.getCurrentTime())).toBe(70);
 
@@ -216,6 +227,14 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     expect(await daw(desktop).evaluate(el => {
       const panel = el.closest('.draggable-panel'); return [panel.style.width, panel.style.height];
     })).toEqual(sharedSize);
+    // A guest can present too. The lead can end it if that guest disconnects.
+    await tablet.getByLabel('Set YouTube as desktop background for everyone').press('Enter');
+    await expect(bar.getByLabel('Restore YouTube panel on this device')).toBeVisible();
+    await expect(phoneBackground).toBeVisible();
+    await tablet.evaluate(() => { for (const peer of window.testPeers) peer.destroy(); });
+    await bar.getByLabel('Restore YouTube panel for everyone').click({ timeout: 5000 });
+    await expect(phoneBackground).toHaveCount(0);
+
     expect(errors).toEqual([]);
   } finally { await Promise.all(contexts.map(context => context.close().catch(() => {}))); }
 });

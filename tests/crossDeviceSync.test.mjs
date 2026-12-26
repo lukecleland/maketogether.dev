@@ -52,6 +52,16 @@ test('three devices converge on simultaneous edits, delayed controls and deletio
   }
 });
 
+test('simultaneous background selections converge across different video panels', () => {
+  const a = new SharedMessageOrder(), b = new SharedMessageOrder();
+  const first = a.stamp({ type: 'youtube-background', background: { id: 'video1', token: 'one' } }, 'a');
+  const second = b.stamp({ type: 'youtube-background', background: { id: 'video2', token: 'two' } }, 'b');
+  assert.equal(a.accept(second, 'b'), true);
+  assert.equal(b.accept(first, 'a'), false);
+  assert.equal(a.accept(b.stamp({ type: 'youtube-background', background: null }, 'b'), 'b'), true);
+  assert.equal(a.accept(second, 'b'), false);
+});
+
 test('an AV panel has the same revision key for its owner and remote editors', () => {
   const order = new SharedMessageOrder();
   order.accept({ type: 'panel-update', id: 'local', __sharedClock: 4 }, 'iphone');
