@@ -639,3 +639,16 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .document-page ul, .document-page ol { padding-left: 1.6em; list-style: disc; }
 .document-page ol { list-style: decimal; }
 .document-page blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid #8158f8; color: #52525b; }
+
+/* Keep the iframe mounted while cancelling the canvas camera transform. */
+[data-video-background] {
+  transform: var(--background-transform) !important;
+  transform-origin: top left;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+[data-video-background] [data-panel-shell] > .group { border: none; border-radius: 0; background: black; }
+[data-video-background] :is(.drag-handle, .youtube-link-controls, .youtube-transport, [data-panel-resize], .landscape-expand),
+[data-panel-expanded] .youtube-background-button { display: none; }
