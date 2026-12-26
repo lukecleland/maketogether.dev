@@ -3042,6 +3042,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 						) : panel.type === 'youtube' ? (
 							<YoutubeWidget
 								onBackground={() => setBackgroundId(panel.id)}
+								backgroundHost={videoBackground === panel ? containerRef.current : null}
+								onRestore={() => jumpToPanel(panel.id)}
 								onMinimize={() => minimizePanel(panel.id)}
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
 								id={panel.id}
@@ -3173,10 +3175,6 @@ export function Session({ roomCode, isHost }: SessionProps) {
 					if (existing) jumpToPanel(existing.id);
 					else spawnPanel('daw', window.innerWidth / 2, window.innerHeight / 2, { project });
 				}} />}
-			{videoBackground && <button data-canvas-chrome type="button" onClick={() => jumpToPanel(videoBackground.id)}
-				className="absolute left-1/2 top-20 z-[1100] -translate-x-1/2 rounded-full border border-white/25 bg-black/75 px-4 py-2 text-xs font-semibold text-white hover:bg-black">
-				Restore YouTube panel
-			</button>}
 			<CanvasSystemControls overview={overviewOpen} onFit={fitScreen} onShowAll={() => setOverviewOpen(open => !open)} />
 			{/* Dock — fixed overlay above the canvas; shortcuts back to docked panels */}
 			<Dock entries={dockEntries} onJump={jumpToPanel} onRemove={removeDockEntry} onRename={renameDockEntry} onPing={pingDockEntry} onParticipantDoubleClick={handleParticipantDoubleClick} />

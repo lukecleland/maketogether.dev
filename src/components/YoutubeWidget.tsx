@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useYouTubeSync, type SyncMessage } from "../hooks/useYouTubeSync";
 import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
@@ -12,6 +13,8 @@ interface YoutubeWidgetProps {
   /** 0–1 spatial volume multiplier updated by the parent on every canvas transform change. */
   spatialVolume?: number;
 
+  backgroundHost?: HTMLElement | null;
+  onRestore?: () => void;
   onBackground?: () => void;
   onMinimize?: () => void;
   /** Reports the loaded video's title so the parent can label the dock chip. */
@@ -58,6 +61,8 @@ export function YoutubeWidget({
   onClose,
   spatialVolume = 1,
 
+  backgroundHost,
+  onRestore,
   onBackground,
   onMinimize,
   onTitleChange,
@@ -303,6 +308,21 @@ export function YoutubeWidget({
     }
   };
 
+  const transport = <div className="youtube-transport no-drag shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-zinc-800 text-xs text-zinc-200">
+        <button className="min-h-11 px-3 rounded bg-zinc-700" aria-label={playing ? "Pause YouTube for everyone" : "Play YouTube for everyone"} onClick={() => control(sharedPosition(), !playing)}>{playing ? "Pause" : "Play"}</button>
+        {backgroundHost && <button aria-label="Rewind 10 seconds" onClick={() => control(Math.max(0, sharedPosition() - 10), playing, true)}>−10s</button>}
+        <input className="min-w-16 flex-1 h-11 accent-red-500" type="range" aria-label="YouTube playback position" min={0} max={duration || Math.max(1, position)} step={0.1} value={Math.min(position, duration || position)} disabled={!duration} onChange={event => control(Number(event.target.value), playbackStateRef.current.playing, true)} />
+        {backgroundHost && <button aria-label="Forward 10 seconds" disabled={!duration} onClick={() => control(Math.min(duration, sharedPosition() + 10), playing, true)}>+10s</button>}
+        <span className="tabular-nums">{Math.floor(position / 60)}:{String(Math.floor(position % 60)).padStart(2, "0")}</span>
+        {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={() => {
+          applyingRef.current = true; sampleRef.current = null;
+          seekTo(sharedPosition());
+          if (playbackStateRef.current.playing) playVideo(); else pauseVideo();
+        }}>Enable playback on this device</button>}
+        {backgroundHost && <button className="rounded bg-zinc-700 px-2" onClick={onRestore}
+          title="Restore YouTube panel" aria-label="Restore YouTube panel">Restore</button>}
+      </div>;
+
   return (
     <div className="group flex flex-col h-full bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden">
       {/* Header / drag handle */}
@@ -405,16 +425,12 @@ export function YoutubeWidget({
             className={`absolute inset-0 h-full w-full ${!hasVideo ? "hidden" : ""}`}
           />
         </div>
-      {hasVideo && <div className="youtube-transport no-drag shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-zinc-800 text-xs text-zinc-200">
-        <button className="min-h-11 px-3 rounded bg-zinc-700" aria-label={playing ? "Pause YouTube for everyone" : "Play YouTube for everyone"} onClick={() => control(sharedPosition(), !playing)}>{playing ? "Pause" : "Play"}</button>
-        <input className="min-w-16 flex-1 h-11 accent-red-500" type="range" aria-label="YouTube playback position" min={0} max={duration || Math.max(1, position)} step={0.1} value={Math.min(position, duration || position)} disabled={!duration} onChange={event => control(Number(event.target.value), playbackStateRef.current.playing, true)} />
-        <span className="tabular-nums">{Math.floor(position / 60)}:{String(Math.floor(position % 60)).padStart(2, "0")}</span>
-        {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={() => {
-          applyingRef.current = true; sampleRef.current = null;
-          seekTo(sharedPosition());
-          if (playbackStateRef.current.playing) playVideo(); else pauseVideo();
-        }}>Enable playback on this device</button>}
-      </div>}
+      {hasVideo && (backgroundHost ? createPortal(
+        <div data-canvas-chrome role="group" aria-label="YouTube background controls"
+          className="youtube-floating-bar" onPointerDown={event => event.stopPropagation()}>
+          {transport}
+        </div>, backgroundHost
+      ) : transport)}
     </div>
   );
 }

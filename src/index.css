@@ -652,3 +652,28 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 [data-video-background] [data-panel-shell] > .group { border: none; border-radius: 0; background: black; }
 [data-video-background] :is(.drag-handle, .youtube-link-controls, .youtube-transport, [data-panel-resize], .landscape-expand),
 [data-panel-expanded] .youtube-background-button { display: none; }
+
+.youtube-floating-bar {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(30rem, calc(100% - 1rem));
+  z-index: 1100;
+}
+.youtube-floating-bar .youtube-transport {
+  padding: 4px 8px;
+  gap: 4px;
+  border-radius: 16px;
+  background: rgb(9 9 11 / 88%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  box-shadow: 0 4px 18px #0005;
+  backdrop-filter: blur(12px);
+}
+.youtube-floating-bar :is(button, input) { height: 36px; min-height: 36px; }
+.youtube-floating-bar button { padding-inline: 8px; border-radius: 10px; }
+.youtube-floating-bar button:hover { background: #52525b; }
+@media (max-width: 420px) {
+  .youtube-floating-bar .tabular-nums { display: none; }
+  .youtube-floating-bar button { padding-inline: 5px; }
+}
