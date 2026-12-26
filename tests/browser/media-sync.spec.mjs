@@ -26,7 +26,7 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
         playVideo() { if (window.blockPlayback) { this.options.events.onAutoplayBlocked(); return; } this.time = this.getCurrentTime(); this.at = Date.now(); this.state = 1; this.emit(1); }
         pauseVideo() { this.time = this.getCurrentTime(); this.state = 2; this.emit(2); }
         seekTo(time) { this.time = time; this.at = Date.now(); }
-        setVolume() {}
+        setVolume(value) { this.volume = value; }
         destroy() {}
       } };
     }, { mobile });
@@ -82,6 +82,11 @@ test('YouTube controls and DAW transport work across desktop and a blocked iPhon
     await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBe(80);
     await bar.getByLabel('Rewind 10 seconds').click();
     await expect.poll(() => phone.evaluate(() => window.testYoutube.getCurrentTime())).toBe(70);
+    await bar.getByLabel('Mute on this device').click();
+    await expect.poll(() => desktop.evaluate(() => window.testYoutube.volume)).toBe(0);
+    await bar.getByLabel('Unmute on this device').click();
+    await expect.poll(() => desktop.evaluate(() => window.testYoutube.volume)).toBe(100);
+    await bar.screenshot({ path: '/private/tmp/mt-mini.png' });
     await desktop.getByTitle('Add a document').click();
     await desktop.getByLabel('Document text').fill('Shared draft');
     await expect(phone.getByLabel('Document text')).toHaveText('Shared draft');

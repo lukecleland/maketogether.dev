@@ -5,6 +5,16 @@ import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
 import type { RoomDataConnection } from "../hooks/usePeer";
 import type { PanelPlayback } from "../types/panels";
 
+function SkipIcon({ forward = false }: { forward?: boolean }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path transform={forward ? "translate(24 0) scale(-1 1)" : undefined}
+      d="M8 1 4 5l4 4M4 5h8a8.5 8.5 0 1 1-8.2 10.8" />
+    <text x="12" y="16.5" textAnchor="middle" fontSize="9" fontWeight="700" fill="currentColor" stroke="none">10</text>
+  </svg>;
+}
+
+const clock = (seconds: number) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+
 interface YoutubeWidgetProps {
   id: string;
   dataConnection: RoomDataConnection | null;
@@ -139,10 +149,12 @@ export function YoutubeWidget({
     useYouTubePlayer(playerContainerRef, { onStateChange: handleStateChange, onAutoplayBlocked: () => { blockedRef.current = true; setBlocked(true); } });
   getTitleRef.current = getTitle;
 
+  const [muted, setMuted] = useState(false);
+  const localMute = !!backgroundHost && muted;
   // Keep YouTube player volume in sync with spatial positioning
   useEffect(() => {
-    setVolume(spatialVolume * 100);
-  }, [spatialVolume, setVolume]);
+    setVolume(localMute ? 0 : spatialVolume * 100);
+  }, [localMute, spatialVolume, setVolume]);
 
   // Auto-load if created with an initial video ID (e.g. from a background URL drop)
   useEffect(() => {
@@ -309,18 +321,33 @@ export function YoutubeWidget({
   };
 
   const transport = <div className="youtube-transport no-drag shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-zinc-800 text-xs text-zinc-200">
-        <button className="min-h-11 px-3 rounded bg-zinc-700" aria-label={playing ? "Pause YouTube for everyone" : "Play YouTube for everyone"} onClick={() => control(sharedPosition(), !playing)}>{playing ? "Pause" : "Play"}</button>
-        {backgroundHost && <button aria-label="Rewind 10 seconds" onClick={() => control(Math.max(0, sharedPosition() - 10), playing, true)}>−10s</button>}
-        <input className="min-w-16 flex-1 h-11 accent-red-500" type="range" aria-label="YouTube playback position" min={0} max={duration || Math.max(1, position)} step={0.1} value={Math.min(position, duration || position)} disabled={!duration} onChange={event => control(Number(event.target.value), playbackStateRef.current.playing, true)} />
-        {backgroundHost && <button aria-label="Forward 10 seconds" disabled={!duration} onClick={() => control(Math.min(duration, sharedPosition() + 10), playing, true)}>+10s</button>}
-        <span className="tabular-nums">{Math.floor(position / 60)}:{String(Math.floor(position % 60)).padStart(2, "0")}</span>
+        {backgroundHost && <button title="Rewind 10 seconds" aria-label="Rewind 10 seconds" onClick={() => control(Math.max(0, sharedPosition() - 10), playing, true)}><SkipIcon /></button>}
+        <button className="min-h-11 px-3 rounded bg-zinc-700" title={playing ? "Pause for everyone" : "Play for everyone"}
+          aria-label={playing ? "Pause YouTube for everyone" : "Play YouTube for everyone"} onClick={() => control(sharedPosition(), !playing)}>
+          {backgroundHost ? <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" stroke="none" d={playing ? "M5 4h5v16H5zm9 0h5v16h-5z" : "M6 3v18l15-9z"} />
+          </svg> : playing ? "Pause" : "Play"}
+        </button>
+        {backgroundHost && <button title="Forward 10 seconds" aria-label="Forward 10 seconds" disabled={!duration} onClick={() => control(Math.min(duration, sharedPosition() + 10), playing, true)}><SkipIcon forward /></button>}
+        <input className="min-w-16 flex-1 h-11 accent-red-500" type="range" aria-label="YouTube playback position" min={0} max={duration || Math.max(1, position)} step={0.1} value={Math.min(position, duration || position)} disabled={!duration} onChange={event => control(Number(event.target.value), playbackStateRef.current.playing, true)}
+          aria-valuetext={clock(position) + " of " + clock(duration)}
+          style={backgroundHost ? { background: `linear-gradient(to right, #ff3549 ${duration ? position / duration * 100 : 0}%, #ffffff55 0) center / 100% 4px no-repeat` } : undefined} />
+        <span className="tabular-nums">{clock(position)}{backgroundHost && <span className="text-zinc-400"> / {clock(duration)}</span>}</span>
+        {backgroundHost && <button title={muted ? "Unmute on this device" : "Mute on this device"}
+          aria-label={muted ? "Unmute on this device" : "Mute on this device"} onClick={() => setMuted(!muted)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z" />
+            <path d={muted ? "m16 10 5 5m0-5-5 5" : "M16 9q3 3 0 6m3-9q6 6 0 12"} /></svg>
+        </button>}
         {blocked && <button className="min-h-11 px-3 rounded bg-red-700" onClick={() => {
           applyingRef.current = true; sampleRef.current = null;
           seekTo(sharedPosition());
           if (playbackStateRef.current.playing) playVideo(); else pauseVideo();
         }}>Enable playback on this device</button>}
         {backgroundHost && <button className="rounded bg-zinc-700 px-2" onClick={onRestore}
-          title="Restore YouTube panel" aria-label="Restore YouTube panel">Restore</button>}
+          title="Return video to its panel" aria-label="Restore YouTube panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" />
+            <rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none" /></svg>
+        </button>}
       </div>;
 
   return (
