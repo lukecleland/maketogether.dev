@@ -20,6 +20,7 @@ export interface RemotePeerStream {
 export interface RoomDataConnection {
   readonly open: boolean;
   readonly isLead?: boolean;
+  readonly selfId?: string;
   readonly dataChannel?: RTCDataChannel;
   on(event: "data", listener: (data: unknown) => void): void;
   off(event: "data", listener: (data: unknown) => void): void;
@@ -38,6 +39,8 @@ class MeshDataConnection implements RoomDataConnection {
     this.localPeerId = localPeerId;
     this.roomPeerId = roomPeerId;
   }
+
+  get selfId() { return this.localPeerId; }
 
   get isLead() { return this.localPeerId === this.roomPeerId; }
 

@@ -69,7 +69,7 @@ import { WhiteboardToolbar } from '../components/WhiteboardToolbar';
 import { Dock, type DockEntry } from '../components/Dock';
 import { SummonButton } from '../components/SummonButton';
 import { usePeer, type RoomDataConnection } from '../hooks/usePeer';
-import { useYouTubeSync, type SyncMessage } from '../hooks/useYouTubeSync';
+import { useYouTubeSync, type RoomBackground, type SyncMessage } from '../hooks/useYouTubeSync';
 import type { PanelId, PanelState, DynamicPanel, NoteContent, CodeContent } from '../types/panels';
 import { chordsOf, defaultNoteContent } from '../types/panels';
 import { TransferReceiver, base64ToChunk, chunkCount, sendFileInChunks } from '../utils/fileTransfer';
@@ -324,7 +324,9 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// and renaming are shared with the peer (see `dock-tag` / `dock-rename`);
 	// dismissing is local, so neither person can clear the other's bar.
 	const [dockedIds, setDockedIds] = useState<string[]>(() => savedRoom?.dockedIds ?? []);
-	const [backgroundId, setBackgroundId] = useState<string | null>(null);
+	const [roomBackground, setRoomBackground] = useState<RoomBackground | null>(null);
+	const [dismissedBackground, setDismissedBackground] = useState<string | null>(null);
+	const backgroundId = roomBackground && dismissedBackground !== roomBackground.token ? roomBackground.id : null;
 	const [minimizedIds, setMinimizedIds] = useState<string[]>([]);
 	// ── File transfer ────────────────────────────────────────────────────────
 	// Files stream in chunks rather than arriving whole, so a panel can appear
@@ -601,6 +603,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 
 	// Drop any dock chip / cached label belonging to a panel that no longer exists
 	const forgetPanel = useCallback((id: string) => {
+		setRoomBackground(current => current?.id === id ? null : current);
 		setDockedIds(prev => (prev.includes(id) ? prev.filter(d => d !== id) : prev));
 		setPanelLabels(prev => {
 			if (!(id in prev)) return prev;
@@ -669,6 +672,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	}, []);
 
 	const applyPortableSnapshot = useCallback((incoming: RoomSnapshot) => {
+		setRoomBackground(null);
 		const snapshot = migrateDrawingCoordinates(incoming);
 		const playbackRevision = crypto.randomUUID();
 		const panels: DynamicPanel[] = snapshot.panels.map(panel => ({
@@ -733,8 +737,17 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	}, [roomCode]);
 
 	// Panel sync — wired to the same data channel as YouTube sync
+	const receiveBackground = useCallback((background: RoomBackground | null) => {
+		setRoomBackground(background);
+		if (background) setMinimizedIds(previous => previous.filter(id => id !== background.id));
+	}, []);
+
 	const handleRemoteSync = useCallback((msg: SyncMessage) => {
 		const sourcePeerId = (msg as SyncMessage & { __meshSourcePeerId?: string }).__meshSourcePeerId;
+		if (msg.type === 'youtube-background') {
+			receiveBackground(msg.background && sourcePeerId ? { ...msg.background, presenterId: sourcePeerId } : null);
+			return;
+		}
 		if (msg.type === 'camera-stage') {
 			if (sourcePeerId) setStage(current => msg.active === true
 				? { mode: 'remote', peerId: sourcePeerId }
@@ -810,6 +823,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				}
 				roomSnapshotReceivedRef.current = true;
 				applyRoomSnapshot(msg.snapshot);
+				receiveBackground(msg.background ?? null);
 			}
 			return;
 		}
@@ -1064,7 +1078,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			setConnectors([]);
 			markWhiteboardDirty();
 		}
-	}, [applyPortableSnapshot, applyRoomSnapshot, following, forgetPanel, roomCode, savedRoom, markWhiteboardDirty, noteRemoteZ, presentationInvite, presentingId, startPulse]);
+	}, [applyPortableSnapshot, applyRoomSnapshot, receiveBackground, following, forgetPanel, roomCode, savedRoom, markWhiteboardDirty, noteRemoteZ, presentationInvite, presentingId, startPulse]);
 
 	// We use useYouTubeSync here to route panel-update and whiteboard messages.
 	// YoutubeWidget mounts its own useYouTubeSync instance for YT playback messages.
@@ -1388,13 +1402,13 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			};
 			knownRemoteGeometryRef.current.add(targetPeerId);
 			setRemotePanelStates(previous => ({ ...previous, [targetPeerId]: previous[targetPeerId] ?? participantState }));
-			sendSync({ type: 'room-state-snapshot', snapshot: { ...snapshot, remotePanels: { ...snapshot.remotePanels, [targetPeerId]: participantState }, drawings: whiteboardRef.current?.getItems() ?? snapshot.drawings, savedAt: Date.now() }, requestId }, targetPeerId);
+			sendSync({ type: 'room-state-snapshot', background: roomBackground, snapshot: { ...snapshot, remotePanels: { ...snapshot.remotePanels, [targetPeerId]: participantState }, drawings: whiteboardRef.current?.getItems() ?? snapshot.drawings, savedAt: Date.now() }, requestId }, targetPeerId);
 			dynamicPanels.forEach(panel => {
 				if (panel.initialFile) sendFileTo(panel.id, panel.initialFile, undefined, targetPeerId);
 				panel.recordings?.forEach(recording => sendFileTo(panel.id, recording.file, recording.id, targetPeerId));
 			});
 		};
-	}, [dynamicPanels, sendFileTo, sendSync]);
+	}, [dynamicPanels, roomBackground, sendFileTo, sendSync]);
 
 	useEffect(() => {
 		if (status !== 'connected' || dataConnectionRef.current?.isLead) return;
@@ -1458,6 +1472,14 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			if (panel) sendPanelUpdate(id, { ...panel.state, z: nextZ });
 		}
 	});
+
+	const showBackground = (id: string) => {
+		setDismissedBackground(null);
+		if (roomBackground?.id === id) return; // Rejoin without changing anyone else's view.
+		const background = { id, token: crypto.randomUUID(), presenterId: dataConnection?.selfId ?? roomCode.toLowerCase() };
+		setRoomBackground(background);
+		sendSync({ type: 'youtube-background', background });
+	};
 
 	const removePanel = (id: string) => {
 		const attached = connectors.filter(connector => connector.fromPanelId === id || connector.toPanelId === id);
@@ -1574,7 +1596,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	// size that's actually usable for its content. The panel itself never moves
 	// — the dock is navigation, not relocation; only the viewport changes.
 	const jumpToPanel = (id: string, focusRestored = false) => {
-		if (backgroundId === id) setBackgroundId(null);
+		if (roomBackground?.id === id) setDismissedBackground(roomBackground.token);
 		if (minimizedIds.includes(id)) {
 			if (!focusRestored) { restorePanel(id); return; }
 			setMinimizedIds(previous => previous.filter(item => item !== id));
@@ -2405,6 +2427,11 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	);
 
 	// Keep the workspace inert while negotiating admission, including on reload.
+	// If the presenter leaves, the room lead can still end the shared background.
+	const ownsBackground = !!roomBackground && (
+		roomBackground.presenterId === dataConnection?.selfId || participantCount === 1 ||
+		(!!dataConnection?.isLead && !remoteStreams.some(peer => peer.peerId === roomBackground.presenterId))
+	);
 	const videoBackground = !overviewOpen && dynamicPanels.find(p => p.type === 'youtube' && p.id === backgroundId && !minimizedIds.includes(p.id));
 	const backgroundTransform = `scale(${1 / canvas.scale}) translate(${-canvas.x}px, ${-canvas.y}px)`;
 	const checkingAccess = !isHost && !access.owner && status !== 'connected';
@@ -3088,10 +3115,18 @@ export function Session({ roomCode, isHost }: SessionProps) {
 							/>
 						) : panel.type === 'youtube' ? (
 							<YoutubeWidget
-								onBackground={() => setBackgroundId(panel.id)}
+								onBackground={() => showBackground(panel.id)}
+								canRejoinBackground={roomBackground?.id === panel.id}
+								ownsBackground={ownsBackground}
 								backgroundHost={videoBackground === panel ? containerRef.current : null}
 								centerPlayHost={videoBackground === panel && wbTool === 'pointer' && !isPanMode ? centerPlayRef.current : null}
-								onRestore={() => jumpToPanel(panel.id)}
+								onRestore={() => {
+									if (ownsBackground) {
+										setRoomBackground(null);
+										sendSync({ type: 'youtube-background', background: null });
+									}
+									jumpToPanel(panel.id);
+								}}
 								onMinimize={() => minimizePanel(panel.id)}
 								title={customLabels[panel.id] ?? panelLabels[panel.id] ?? fallbackLabel(panel)}
 								id={panel.id}

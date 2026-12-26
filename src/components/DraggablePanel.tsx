@@ -148,7 +148,7 @@ export function DraggablePanel({
       orientation.removeEventListener('change', rotate);
     };
   }, [landscapeLabel]);
-  if (minimized && expanded) setExpanded(false);
+  if ((minimized || backgroundTransform) && expanded) setExpanded(false);
   const overview = useContext(PanelOverviewContext);
   const frame = panelId ? overview?.frames[panelId] : undefined;
   const nodeRef = useRef<HTMLDivElement>(null);
