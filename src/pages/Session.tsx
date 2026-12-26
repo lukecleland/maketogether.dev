@@ -213,6 +213,8 @@ export function Session({ roomCode, isHost }: SessionProps) {
 	const [localStream, setLocalStream] = useState<MediaStream | null>(null);
 	const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
 	const [cameraEnabled, setCameraEnabled] = useState(false);
+	// A device retry should respect controls the participant already switched off.
+	const mediaPreference = useRef({ microphone: true, camera: true });
 	const [mediaRetryKey, setMediaRetryKey] = useState(0);
 	const [mediaError, setMediaError] = useState<string | null>(null);
 	const [imageToast, setImageToast] = useState<{ message: string; id: string } | null>(null);
@@ -1991,6 +1993,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		if (!tracks.length) { setMediaError('Microphone unavailable. Retry camera / microphone to request access.'); return; }
 		const enabled = !tracks.some(track => track.enabled);
 		tracks.forEach(track => { track.enabled = enabled; });
+		mediaPreference.current.microphone = enabled;
 		setMicrophoneEnabled(enabled);
 	}, [localStream]);
 	const toggleCamera = useCallback(async () => {
@@ -1998,6 +2001,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 		if (tracks.length && !tracks.some(track => track.enabled)) {
 			tracks.forEach(track => { track.enabled = true; });
 			await replaceVideoTrack(tracks[0]);
+			mediaPreference.current.camera = true;
 			setCameraEnabled(true);
 			return;
 		}
@@ -2007,6 +2011,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				track.stop();
 				localStream?.removeTrack(track);
 			});
+			mediaPreference.current.camera = false;
 			setCameraEnabled(false);
 			return;
 		}
@@ -2016,6 +2021,7 @@ export function Session({ roomCode, isHost }: SessionProps) {
 			if (!track || !localStream) return;
 			localStream.addTrack(track);
 			await replaceVideoTrack(track);
+			mediaPreference.current.camera = true;
 			setCameraEnabled(true);
 			setMediaError(null);
 		} catch {
@@ -2033,9 +2039,15 @@ export function Session({ roomCode, isHost }: SessionProps) {
 				stream.getTracks().forEach(track => track.stop());
 				return;
 			}
+			const { microphone, camera } = mediaPreference.current;
+			if (!microphone) stream.getAudioTracks().forEach(track => { track.enabled = false; });
+			if (!camera) stream.getVideoTracks().forEach(track => {
+				track.stop();
+				stream?.removeTrack(track);
+			});
 			setLocalStream(stream);
-			setMicrophoneEnabled(false);
-			setCameraEnabled(false);
+			setMicrophoneEnabled(stream.getAudioTracks().some(track => track.enabled && track.readyState === 'live'));
+			setCameraEnabled(stream.getVideoTracks().some(track => track.enabled && track.readyState === 'live'));
 			setMediaError(result.error);
 		};
 		void acquireMedia();

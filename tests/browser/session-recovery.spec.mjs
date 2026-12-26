@@ -80,7 +80,7 @@ test('camera-only participants can restart after stopping their last track', asy
     };
   });
   await page.getByRole('button', { name: 'Start Session', exact: true }).click();
-  await page.getByRole('button', { name: 'Start camera', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Unmute microphone', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop camera', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Stop camera', exact: true }).click();
   await page.getByRole('button', { name: 'Start camera', exact: true }).click();
