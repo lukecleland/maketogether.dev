@@ -655,25 +655,37 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 .youtube-floating-bar {
   position: absolute;
-  top: 5rem;
+  bottom: calc(5rem + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(30rem, calc(100% - 1rem));
+  width: min(33rem, calc(100% - 1rem));
   z-index: 1100;
 }
 .youtube-floating-bar .youtube-transport {
   padding: 4px 8px;
-  gap: 4px;
-  border-radius: 16px;
-  background: rgb(9 9 11 / 88%);
-  border: 1px solid rgb(255 255 255 / 22%);
+  gap: 2px;
+  border-radius: 24px;
+  background: rgb(12 12 15 / 88%);
+  border: 1px solid #ffffff30;
   box-shadow: 0 4px 18px #0005;
   backdrop-filter: blur(12px);
 }
-.youtube-floating-bar :is(button, input) { height: 36px; min-height: 36px; }
-.youtube-floating-bar button { padding-inline: 8px; border-radius: 10px; }
-.youtube-floating-bar button:hover { background: #52525b; }
-@media (max-width: 420px) {
+.youtube-floating-bar :is(button, input) { height: 38px; min-height: 38px; cursor: pointer; }
+.youtube-floating-bar button {
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  padding: 0 6px;
+  border-radius: 20px;
+  background: transparent;
+}
+.youtube-floating-bar svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.youtube-floating-bar button:hover { background: #ffffff26; }
+.youtube-floating-bar input { appearance: none; min-width: 40px; margin: 0 10px; }
+.youtube-floating-bar input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; background: white; border-radius: 50%; }
+.youtube-floating-bar input::-moz-range-thumb { width: 12px; height: 12px; background: white; border: none; border-radius: 50%; }
+.youtube-floating-bar input:focus:not(:focus-visible) { outline: none; }
+.youtube-floating-bar .tabular-nums { margin-right: 6px; }
+@media (max-width: 400px) {
   .youtube-floating-bar .tabular-nums { display: none; }
-  .youtube-floating-bar button { padding-inline: 5px; }
 }
